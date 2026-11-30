@@ -34,8 +34,11 @@ apps/blog/data/last-build.json
 apps/blog/public/images/
 apps/blog/public/media/
 
-# Generated OG images (빌드 시 생성)
+# Blog generated OG images (빌드 시 생성)
 apps/blog/public/og/
+
+# Viewer generated content bundle (빌드 시 생성)
+apps/viewer/src/generated/
 
 # Lighthouse CI reports
 .lighthouseci/

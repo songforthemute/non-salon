@@ -1,0 +1,56 @@
+name: Viewer CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "apps/viewer/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "biome.json"
+      - ".github/workflows/viewer-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viewer-ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.13.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting and lint
+        run: pnpm --filter @non-salon/viewer lint
+
+      - name: Check TypeScript types
+        run: pnpm --filter @non-salon/viewer typecheck
+
+      - name: Run tests
+        run: pnpm --filter @non-salon/viewer test:run
+
+      - name: Build deterministic production bundle
+        run: pnpm --filter @non-salon/viewer build:ci

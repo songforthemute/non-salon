@@ -6,14 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `non-salon`은 pnpm workspace 기반 모노레포다. 기존 `non.salon` 정적 블로그(`apps/blog`)의 동작을 보존하면서 향후 독립적인 애플리케이션(`apps/viewer`, `apps/native`)을 추가할 수 있는 구조적 기반을 제공한다.
 
-- **현재 활성 앱:** `apps/blog` (`@non-salon/blog`) — Notion을 CMS로 사용하는 Astro 기반 정적 블로그, Cloudflare Pages(`https://non.salon`) 배포.
-- **향후 추가 예정:** `apps/viewer` (React 기반 학습/이력서 탐색 앱, `study.non.salon`), `apps/native` (Viewer를 WebView로 제공하는 React Native iOS/macOS 앱).
+- **현재 활성 앱:**
+  - `apps/blog` (`@non-salon/blog`) — Notion을 CMS로 사용하는 Astro 기반 정적 블로그, Cloudflare Pages(`https://non.salon`) 배포.
+  - `apps/viewer` (`@non-salon/viewer`) — 프론트엔드 기술 면접·CS 지식·이력서 탐색용 React + Vite 마인드맵 뷰어 (`study.non.salon` 배포 예정).
+- **향후 추가 예정:** `apps/native` (Viewer를 WebView로 제공하는 React Native iOS/macOS 앱).
 - **설계 원칙:** Turborepo/Nx/Lerna 등 별도 모노레포 도구 미도입, 실제 공통 코드가 생기기 전까지 `packages/` 미구성, 루트 단일 `pnpm-lock.yaml` 유지.
 
 ## Repository Layout
 
 ```text
 .github/workflows/blog-ci.yml   # @non-salon/blog 전용 CI (경로 필터 적용)
+.github/workflows/viewer-ci.yml # @non-salon/viewer 전용 CI (경로 필터 적용)
 apps/blog/                      # @non-salon/blog (Astro 블로그)
 ├── data/                       # published-dates.json (추적), posts.json (생성/gitignore)
 ├── fixtures/posts.json         # CI용 결정적 빌드 fixture
@@ -27,7 +30,18 @@ apps/blog/                      # @non-salon/blog (Astro 블로그)
 ├── tsconfig.json
 ├── vitest.config.ts
 └── package.json
-docs/                           # PRD 및 설계/계획 문서
+apps/viewer/                    # @non-salon/viewer (React + Vite 마인드맵 뷰어)
+├── fixtures/studies/           # CI/오프라인용 샘플 마인드맵 문서
+├── public/_redirects           # Cloudflare Pages SPA fallback
+├── scripts/build-content.ts    # Markdown + map.yaml → src/generated/content.json 컴파일러
+├── src/                        # MindmapCanvas, DocumentDrawer, IndexView, TopBar, layout/search/theme
+├── .env.example                # studies 소스 환경 변수 템플릿
+├── index.html
+├── tsconfig.json
+├── vite.config.ts
+├── vitest.config.ts
+└── package.json
+docs/                           # PRD 및 설계/계획 문서 (studies-schema.md 포함)
 biome.json                      # 워크스페이스 공통 Biome 설정
 pnpm-workspace.yaml             # packages: ["apps/*"]
 pnpm-lock.yaml                  # 단일 lockfile
@@ -69,7 +83,20 @@ pnpm --filter @non-salon/blog lint                # 블로그 범위 Biome check
 pnpm --filter @non-salon/blog lighthouse:summary  # apps/blog/.lighthouseci 리포트 요약 출력
 ```
 
-> **작업 디렉터리 주의:** `apps/blog`의 스크립트와 라이브러리는 `process.cwd()` 기준으로 `data/`, `fixtures/`, `public/`, `.lighthouseci/`, `.env`를 해석한다. 반드시 `pnpm --filter @non-salon/blog <script>` 또는 `apps/blog` 디렉터리 내부에서 실행한다.
+### `@non-salon/viewer` 개별 명령
+
+```bash
+pnpm --filter @non-salon/viewer dev           # 콘텐츠 컴파일 + Vite dev server (localhost:5173)
+pnpm --filter @non-salon/viewer build         # studies 소스 컴파일 + Vite 프로덕션 빌드
+pnpm --filter @non-salon/viewer build:ci      # fixtures 기반 결정적 빌드
+pnpm --filter @non-salon/viewer build:content # content.json만 재생성
+pnpm --filter @non-salon/viewer preview       # 빌드 결과 미리보기
+pnpm --filter @non-salon/viewer test:run      # Vitest 단일 실행
+pnpm --filter @non-salon/viewer typecheck     # fixtures 컴파일 + tsc --noEmit
+pnpm --filter @non-salon/viewer lint          # 뷰어 범위 Biome check
+```
+
+> **작업 디렉터리 주의:** `apps/blog`와 `apps/viewer`의 스크립트는 `process.cwd()` 기준으로 데이터/fixture/`.env`를 해석한다. 반드시 `pnpm --filter <package> <script>` 또는 해당 앱 디렉터리 내부에서 실행한다.
 
 ## Blog Architecture (`apps/blog`)
 
@@ -131,10 +158,12 @@ Astro Content Collections를 사용하지 않음. `apps/blog/data/posts.json`은
 
 ## CI/CD & Deployment
 
-- **CI:** `.github/workflows/blog-ci.yml` — `main` 대상 PR에서 `apps/blog/**` 또는 루트 워크스페이스/공통 설정이 변경될 때 실행 (`Typecheck`, `Lighthouse`, `Lighthouse PR summary`).
+- **CI:**
+  - `.github/workflows/blog-ci.yml` — `main` 대상 PR에서 `apps/blog/**` 또는 공통 설정 변경 시 실행 (`Typecheck`, `Lighthouse`, `Lighthouse PR summary`).
+  - `.github/workflows/viewer-ci.yml` — `main` 대상 PR에서 `apps/viewer/**` 또는 공통 설정 변경 시 실행 (`Lint`, `Typecheck`, `Test`, `Build`).
 - **CD:** 저장소 내 별도 GitHub Actions 배포 워크플로는 없으며 Cloudflare Pages 프로젝트 설정으로 배포한다.
   - `@non-salon/blog` (`non.salon`): Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions `apps/blog/functions/` 자동 인식).
-  - 향후 `@non-salon/viewer` (`study.non.salon`): 별도의 Cloudflare Pages 프로젝트로 분리 구성.
+  - `@non-salon/viewer` (`study.non.salon`, 예정): 별도의 Cloudflare Pages 프로젝트 (`Root directory: apps/viewer`, `Build command: pnpm build`, `Build output directory: dist`, `STUDIES_REPO` + `STUDIES_GITHUB_TOKEN`).
 
 ## Adding New Applications
 

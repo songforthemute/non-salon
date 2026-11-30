@@ -1,0 +1,41 @@
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import { compileStudiesDirectory } from "./build-content.js";
+
+describe("compileStudiesDirectory", () => {
+	it("compiles fixture studies into documents, radial mindmap nodes, and edges", async () => {
+		const fixturesDir = path.resolve(process.cwd(), "fixtures/studies");
+		const bundle = await compileStudiesDirectory(fixturesDir, "fixtures");
+
+		expect(bundle.source).toBe("fixtures");
+		expect(bundle.categories).toHaveLength(5);
+		expect(bundle.documents).toHaveLength(9);
+
+		// 1 root + 5 categories + 9 keyword documents
+		expect(bundle.nodes).toHaveLength(15);
+		expect(bundle.nodes.some((n) => n.kind === "root")).toBe(true);
+		expect(bundle.nodes.filter((n) => n.kind === "category")).toHaveLength(5);
+		expect(bundle.nodes.filter((n) => n.kind === "keyword")).toHaveLength(9);
+
+		expect(bundle.edges.some((e) => e.kind === "tree")).toBe(true);
+		expect(bundle.edges.some((e) => e.kind === "related")).toBe(true);
+
+		const fiberDoc = bundle.documents.find((d) => d.id === "react-fiber");
+		expect(fiberDoc).toBeDefined();
+		expect(fiberDoc?.toc.length).toBeGreaterThan(0);
+		expect(fiberDoc?.questions.length).toBeGreaterThan(0);
+		expect(fiberDoc?.questions[0].answerHtml).toContain("<ul>");
+		expect(fiberDoc?.questions[0].answerHtml).toContain("<strong>");
+
+		const hooksDoc = bundle.documents.find((d) => d.id === "react-hooks");
+		expect(hooksDoc?.parent).toBe("react-fiber");
+		expect(
+			bundle.edges.some(
+				(e) => e.kind === "tree" && e.source === "react-fiber" && e.target === "react-hooks",
+			),
+		).toBe(true);
+
+		const resumeDoc = bundle.documents.find((d) => d.type === "resume");
+		expect(resumeDoc?.id).toBe("resume-profile");
+	});
+});
