@@ -1,25 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { searchDocuments } from "@/lib/search";
 import { toggleColorScheme } from "@/lib/theme";
-import type { StudyDocument } from "@/types";
+import type { GlossaryEntry, StudyDocument } from "@/types";
 
-export type AppViewMode = "map" | "index" | "qa";
+export type AppViewMode = "map" | "index" | "qa" | "glossary";
 
 interface TopBarProps {
 	viewMode: AppViewMode;
 	documents: StudyDocument[];
+	glossary: GlossaryEntry[];
 	resumeDocId: string | null;
 	onChangeView: (view: AppViewMode) => void;
 	onSelectSearchResult: (docId: string, tab: "doc" | "qa") => void;
+	onSelectGlossaryTerm: (termId: string) => void;
 	onOpenResume: () => void;
 }
 
 export function TopBar({
 	viewMode,
 	documents,
+	glossary,
 	resumeDocId,
 	onChangeView,
 	onSelectSearchResult,
+	onSelectGlossaryTerm,
 	onOpenResume,
 }: TopBarProps) {
 	const [query, setQuery] = useState("");
@@ -27,7 +31,10 @@ export function TopBar({
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const searchWrapRef = useRef<HTMLDivElement | null>(null);
 
-	const results = useMemo(() => searchDocuments(documents, query).slice(0, 8), [documents, query]);
+	const results = useMemo(
+		() => searchDocuments(documents, query, glossary).slice(0, 8),
+		[documents, glossary, query],
+	);
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -115,6 +122,23 @@ export function TopBar({
 					>
 						Q&amp;A
 					</button>
+					{glossary.length > 0 && (
+						<button
+							type="button"
+							className={viewMode === "glossary" ? "is-active" : ""}
+							aria-current={viewMode === "glossary" ? "page" : undefined}
+							onClick={(event) => {
+								event.currentTarget.scrollIntoView({
+									behavior: "smooth",
+									inline: "nearest",
+									block: "nearest",
+								});
+								onChangeView("glossary");
+							}}
+						>
+							Glossary
+						</button>
+					)}
 					{resumeDocId && (
 						<button
 							type="button"
@@ -140,8 +164,8 @@ export function TopBar({
 							ref={searchInputRef}
 							type="search"
 							value={query}
-							placeholder="키워드 · Q&A 검색 (⌘K)"
-							aria-label="키워드 및 면접 질문 검색"
+							placeholder="키워드 · 용어 · Q&A 검색 (⌘K)"
+							aria-label="키워드, 용어 및 면접 질문 검색"
 							onFocus={() => setSearchOpen(true)}
 							onChange={(event) => {
 								setQuery(event.target.value);
@@ -153,7 +177,14 @@ export function TopBar({
 									searchInputRef.current?.blur();
 								} else if (event.key === "Enter" && results[0]) {
 									const match = results[0];
-									onSelectSearchResult(match.docId, match.matchKind === "question" ? "qa" : "doc");
+									if (match.glossaryId) {
+										onSelectGlossaryTerm(match.glossaryId);
+									} else {
+										onSelectSearchResult(
+											match.docId,
+											match.matchKind === "question" ? "qa" : "doc",
+										);
+									}
 									setQuery("");
 									setSearchOpen(false);
 								}
@@ -163,7 +194,7 @@ export function TopBar({
 					{searchOpen && query.trim().length > 0 && (
 						<div className="search-dropdown" role="listbox" aria-label="검색 결과">
 							{results.length === 0 ? (
-								<p className="search-empty">일치하는 키워드나 질문이 없습니다.</p>
+								<p className="search-empty">일치하는 키워드·용어나 질문이 없습니다.</p>
 							) : (
 								results.map((match) => (
 									<button
@@ -173,10 +204,14 @@ export function TopBar({
 										aria-selected={false}
 										className="search-result-item"
 										onClick={() => {
-											onSelectSearchResult(
-												match.docId,
-												match.matchKind === "question" ? "qa" : "doc",
-											);
+											if (match.glossaryId) {
+												onSelectGlossaryTerm(match.glossaryId);
+											} else {
+												onSelectSearchResult(
+													match.docId,
+													match.matchKind === "question" ? "qa" : "doc",
+												);
+											}
 											setQuery("");
 											setSearchOpen(false);
 										}}

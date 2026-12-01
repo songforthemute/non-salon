@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StudyDocument } from "@/types";
+import type { GlossaryEntry, StudyDocument } from "@/types";
 import { searchDocuments } from "./search";
 
 const docs: StudyDocument[] = [
@@ -64,5 +64,29 @@ describe("searchDocuments", () => {
 			matchKind: "content",
 		});
 		expect(searchDocuments(docs, "   ")).toEqual([]);
+	});
+
+	it("also searches glossary terms by term, fullName, alias, and definition", () => {
+		const glossary: GlossaryEntry[] = [
+			{
+				id: "tdz",
+				term: "TDZ",
+				fullName: "Temporal Dead Zone",
+				aliases: ["일시적 사각지대"],
+				category: "javascript",
+				definitionHtml: "<p>초기화 이전 접근 불가 구간</p>",
+				definitionText: "초기화 이전 접근 불가 구간",
+				relatedDocs: ["closures-scope"],
+			},
+		];
+
+		expect(searchDocuments(docs, "tdz", glossary)[0]).toMatchObject({
+			glossaryId: "tdz",
+			matchKind: "glossary",
+		});
+		expect(searchDocuments(docs, "사각지대", glossary)[0]).toMatchObject({
+			glossaryId: "tdz",
+			matchKind: "glossary",
+		});
 	});
 });

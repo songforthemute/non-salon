@@ -38,12 +38,21 @@ describe("compileStudiesDirectory", () => {
 		const resumeDoc = bundle.documents.find((d) => d.type === "resume");
 		expect(resumeDoc?.id).toBe("resume-profile");
 
+		expect(bundle.glossary.length).toBeGreaterThanOrEqual(15);
+		expect(bundle.glossary.some((entry) => entry.id === "crp" && entry.term === "CRP")).toBe(true);
+		expect(bundle.documents.some((doc) => doc.bodyHtml.includes('class="glossary-ref"'))).toBe(
+			true,
+		);
+
 		// Ensure no CJK/punctuation bold syntax leaked as raw `**` in rendered HTML.
 		for (const doc of bundle.documents) {
 			expect(doc.bodyHtml).not.toContain("**");
 			for (const q of doc.questions) {
 				expect(q.answerHtml).not.toContain("**");
 			}
+		}
+		for (const entry of bundle.glossary) {
+			expect(entry.definitionHtml).not.toContain("**");
 		}
 	});
 });

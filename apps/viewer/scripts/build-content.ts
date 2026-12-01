@@ -10,10 +10,12 @@ import type {
 	AccentColor,
 	CategoryMeta,
 	DocumentKind,
+	GlossaryEntry,
 	InterviewQuestion,
 	StudyBundle,
 	StudyDocument,
 } from "../src/types.js";
+import { createGlossaryAnnotator } from "./glossary-annotate.js";
 import { renderMarkdown, renderMarkdownWithToc, slugify, stripHtml } from "./markdown.js";
 
 const FIXTURES_DIR = path.join(process.cwd(), "fixtures/studies");
@@ -32,6 +34,92 @@ type RawQuestion = {
 	a?: string;
 	followUps?: string[];
 };
+
+type RawGlossaryItem = {
+	id?: string;
+	term?: string;
+	fullName?: string;
+	aliases?: unknown;
+	category?: string;
+	definition?: string;
+	relatedDocs?: unknown;
+};
+
+async function readGlossaryConfig(sourceDir: string): Promise<GlossaryEntry[]> {
+	const glossaryPath = path.join(sourceDir, "glossary.yaml");
+	let raw: string;
+	try {
+		raw = await fs.readFile(glossaryPath, "utf-8");
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+			return [];
+		}
+		throw err;
+	}
+
+	let data: unknown;
+	try {
+		data = matter(`---\n${raw}\n---\n`).data;
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		throw new Error(`Invalid glossary.yaml: ${message}`);
+	}
+
+	const rawList: RawGlossaryItem[] = Array.isArray(data)
+		? (data as RawGlossaryItem[])
+		: Array.isArray((data as { terms?: unknown })?.terms)
+			? (data as { terms: RawGlossaryItem[] }).terms
+			: [];
+
+	const seenIds = new Set<string>();
+	const entries: GlossaryEntry[] = [];
+
+	for (const item of rawList) {
+		const term = typeof item?.term === "string" ? item.term.trim() : "";
+		const definitionMd = typeof item?.definition === "string" ? item.definition.trim() : "";
+		if (!term || !definitionMd) continue;
+
+		const baseId =
+			typeof item.id === "string" && item.id.trim()
+				? item.id.trim()
+				: slugify(term) || `term-${entries.length + 1}`;
+		let id = baseId;
+		let suffix = 2;
+		while (seenIds.has(id)) {
+			id = `${baseId}-${suffix++}`;
+		}
+		seenIds.add(id);
+
+		const fullName =
+			typeof item.fullName === "string" && item.fullName.trim() ? item.fullName.trim() : undefined;
+		const aliases = Array.isArray(item.aliases)
+			? item.aliases
+					.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+					.map((v) => v.trim())
+			: [];
+		const category =
+			typeof item.category === "string" && item.category.trim() ? item.category.trim() : "general";
+		const relatedDocs = Array.isArray(item.relatedDocs)
+			? item.relatedDocs
+					.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+					.map((v) => v.trim())
+			: [];
+
+		const definitionHtml = renderMarkdown(definitionMd);
+		entries.push({
+			id,
+			term,
+			...(fullName ? { fullName } : {}),
+			aliases,
+			category,
+			definitionHtml,
+			definitionText: stripHtml(definitionHtml),
+			relatedDocs,
+		});
+	}
+
+	return entries.sort((a, b) => a.term.localeCompare(b.term, "ko", { sensitivity: "base" }));
+}
 
 async function collectMarkdownFiles(dir: string, rootDir = dir): Promise<string[]> {
 	const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -147,8 +235,12 @@ export async function compileStudiesDirectory(
 	sourceDir: string,
 	source: StudyBundle["source"],
 ): Promise<StudyBundle> {
-	const { rootTitle, rootSubtitle, categories } = await readMapConfig(sourceDir);
-	const files = await collectMarkdownFiles(sourceDir);
+	const [{ rootTitle, rootSubtitle, categories }, glossary, files] = await Promise.all([
+		readMapConfig(sourceDir),
+		readGlossaryConfig(sourceDir),
+		collectMarkdownFiles(sourceDir),
+	]);
+	const annotateGlossary = createGlossaryAnnotator(glossary);
 	const documents: StudyDocument[] = [];
 
 	for (const relPath of files) {
@@ -181,18 +273,22 @@ export async function compileStudiesDirectory(
 		const type = VALID_TYPES.has(fm.type as DocumentKind) ? (fm.type as DocumentKind) : "doc";
 		const summary = typeof fm.summary === "string" ? fm.summary.trim() : "";
 
-		const { html: bodyHtml, toc } = renderMarkdownWithToc(parsed.content);
+		const { html: rawBodyHtml, toc } = renderMarkdownWithToc(parsed.content);
+		const bodyText = stripHtml(rawBodyHtml);
+		const bodyHtml = annotateGlossary(rawBodyHtml);
 		const rawQuestions = Array.isArray(fm.questions) ? (fm.questions as RawQuestion[]) : [];
 		const questions: InterviewQuestion[] = rawQuestions
 			.filter((item) => typeof item?.q === "string" && item.q.trim().length > 0)
 			.map((item, index) => {
 				const answerMd = typeof item.a === "string" ? item.a.trim() : "";
-				const answerHtml = answerMd ? renderMarkdown(answerMd) : "";
+				const rawAnswerHtml = answerMd ? renderMarkdown(answerMd) : "";
+				const answerText = stripHtml(rawAnswerHtml);
+				const answerHtml = annotateGlossary(rawAnswerHtml);
 				return {
 					id: `${id}-q-${index + 1}`,
 					question: (item.q as string).trim(),
 					answerHtml,
-					answerText: stripHtml(answerHtml),
+					answerText,
 					followUps: Array.isArray(item.followUps)
 						? item.followUps.filter(
 								(f): f is string => typeof f === "string" && f.trim().length > 0,
@@ -213,7 +309,7 @@ export async function compileStudiesDirectory(
 			summary,
 			sourcePath: relPath.split(path.sep).join("/"),
 			bodyHtml,
-			bodyText: stripHtml(bodyHtml),
+			bodyText,
 			toc,
 			questions,
 		});
@@ -233,6 +329,7 @@ export async function compileStudiesDirectory(
 		rootSubtitle,
 		categories,
 		documents,
+		glossary,
 		nodes,
 		edges,
 	};
@@ -247,7 +344,7 @@ async function main() {
 		await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
 		await fs.writeFile(OUTPUT_PATH, `${JSON.stringify(bundle, null, 2)}\n`);
 		console.log(
-			`✅ Built study map (${bundle.source}): ${bundle.documents.length} docs, ${bundle.nodes.length} nodes, ${bundle.edges.length} edges`,
+			`✅ Built study map (${bundle.source}): ${bundle.documents.length} docs, ${bundle.glossary.length} glossary terms, ${bundle.nodes.length} nodes, ${bundle.edges.length} edges`,
 		);
 	} finally {
 		await resolved.cleanup?.();

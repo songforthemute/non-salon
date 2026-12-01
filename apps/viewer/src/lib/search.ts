@@ -1,17 +1,22 @@
-import type { StudyDocument } from "@/types";
+import type { GlossaryEntry, StudyDocument } from "@/types";
 
 export type SearchMatch = {
 	docId: string;
+	glossaryId?: string;
 	keyword: string;
 	title: string;
 	category: string;
 	summary: string;
-	matchKind: "keyword" | "tag" | "question" | "content";
+	matchKind: "keyword" | "tag" | "question" | "content" | "glossary";
 	matchSnippet?: string;
 	score: number;
 };
 
-export function searchDocuments(documents: StudyDocument[], rawQuery: string): SearchMatch[] {
+export function searchDocuments(
+	documents: StudyDocument[],
+	rawQuery: string,
+	glossary: GlossaryEntry[] = [],
+): SearchMatch[] {
 	const query = rawQuery.trim().toLowerCase();
 	if (!query) return [];
 
@@ -79,6 +84,33 @@ export function searchDocuments(documents: StudyDocument[], rawQuery: string): S
 				summary: doc.summary,
 				matchKind: "content",
 				score: 40,
+			});
+		}
+	}
+
+	for (const entry of glossary) {
+		const termLower = entry.term.toLowerCase();
+		const fullLower = entry.fullName?.toLowerCase() ?? "";
+		const aliasMatch = entry.aliases.some((alias) => alias.toLowerCase().includes(query));
+		const defMatch = entry.definitionText.toLowerCase().includes(query);
+
+		if (termLower.includes(query) || fullLower.includes(query) || aliasMatch || defMatch) {
+			const exactOrPrefix = termLower === query || termLower.startsWith(query);
+			const score = exactOrPrefix
+				? 95
+				: termLower.includes(query) || fullLower.includes(query) || aliasMatch
+					? 75
+					: 45;
+			matches.push({
+				docId: `glossary:${entry.id}`,
+				glossaryId: entry.id,
+				keyword: entry.fullName ? `${entry.term} · ${entry.fullName}` : entry.term,
+				title: entry.term,
+				category: entry.category,
+				summary: entry.definitionText,
+				matchKind: "glossary",
+				matchSnippet: entry.definitionText,
+				score,
 			});
 		}
 	}

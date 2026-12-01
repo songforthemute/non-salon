@@ -7,6 +7,7 @@
 ```text
 studies/
 ├── map.yaml                     # 루트 제목 및 카테고리 메타데이터(라벨, 색상, 순서)
+├── glossary.yaml                # 단일 용어 사전 (선택, 본문/Q&A 자동 툴팁·Glossary 탭·검색 연동)
 ├── browser/
 │   └── rendering-pipeline.md
 ├── javascript/
@@ -104,7 +105,40 @@ questions:
 | `summary` | 선택 | `string` | 노드/인덱스 카드에 표시할 한 줄 요약 |
 | `questions` | 선택 | `{ q, a, followUps? }[]` | 면접 예상 질문(답변 숨기기/보이기 셀프 테스트 및 `Q&A` 덱에 자동 집계) |
 
-## 4. `apps/viewer`와 연동하기
+## 4. `glossary.yaml` 포맷 (단일 용어 사전)
+
+`studies/glossary.yaml`에 핵심 용어를 단일 리스트로 모아두면 다음 세 곳에 자동 반영된다.
+
+1. 상단 **`Glossary` 탭** (카테고리·텍스트 필터, `A–Z`/`ㄱ–ㅎ` 빠른 이동, 정의 숨기기 셀프 테스트, 랜덤 셔플)
+2. **`⌘K` 통합 검색** (`glossary` 결과로 바로 이동)
+3. **본문 및 Q&A 답변 내 인라인 툴팁** (코드 블록·링크·제목 제외, 문서/답변당 첫 등장 위치에만 점선 밑줄 표시)
+
+```yaml
+terms:
+  - id: tdz
+    term: TDZ
+    fullName: Temporal Dead Zone
+    aliases:
+      - 일시적 사각지대
+    category: javascript
+    definition: "`let`·`const` 선언이 스코프 진입 후 실제 초기화 문에 도달하기 전까지 참조할 수 없는 구간."
+    relatedDocs:
+      - closures-scope
+```
+
+| 필드 | 필수 | 타입 | 설명 |
+|---|---|---|---|
+| `id` | 선택 | `string` | 고유 ID (미지정 시 `term`을 slugify) |
+| `term` | 필수 | `string` | 대표 용어/약어 (본문 자동 매칭 대상) |
+| `fullName` | 선택 | `string` | 영문 원어 또는 풀네임 |
+| `aliases` | 선택 | `string[]` | 한글명·동의어 목록 (검색 및 본문 자동 매칭 대상) |
+| `category` | 선택 | `string` | `map.yaml`의 카테고리 키 (미지정 시 `general`) |
+| `definition` | 필수 | `string` | 1~3문장 핵심 정의 (Markdown 인라인 서식 지원) |
+| `relatedDocs` | 선택 | `string[]` | 연결할 문서 `id` 목록 (카드 및 툴팁에서 바로 이동) |
+
+`glossary.yaml`은 최상위 `terms:` 키 또는 바로 YAML 배열(`- term: ...`) 형태 모두 지원하며, 파일이 없어도 빌드는 정상 동작한다.
+
+## 5. `apps/viewer`와 연동하기
 
 `apps/viewer/scripts/build-content.ts`는 다음 우선순위로 콘텐츠 소스를 결정한다.
 

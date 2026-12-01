@@ -65,6 +65,17 @@ export type MapEdge = {
 	kind: "tree" | "related";
 };
 
+export type GlossaryEntry = {
+	id: string;
+	term: string;
+	fullName?: string;
+	aliases: string[];
+	category: string;
+	definitionHtml: string;
+	definitionText: string;
+	relatedDocs: string[];
+};
+
 export type StudyBundle = {
 	generatedAt: string;
 	source: "fixtures" | "local" | "github";
@@ -72,6 +83,7 @@ export type StudyBundle = {
 	rootSubtitle: string;
 	categories: CategoryMeta[];
 	documents: StudyDocument[];
+	glossary: GlossaryEntry[];
 	nodes: MapNode[];
 	edges: MapEdge[];
 };

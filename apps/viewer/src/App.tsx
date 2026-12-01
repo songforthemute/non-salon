@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DocumentDrawer, type DrawerTab } from "@/components/DocumentDrawer";
+import { GlossaryTooltipHost } from "@/components/GlossaryTooltipHost";
+import { GlossaryView } from "@/components/GlossaryView";
 import { IndexView } from "@/components/IndexView";
 import { MindmapCanvas } from "@/components/MindmapCanvas";
 import { type AppViewMode, TopBar } from "@/components/TopBar";
@@ -8,21 +10,36 @@ import type { MapNode, StudyBundle } from "@/types";
 
 const bundle = rawBundle as StudyBundle;
 
-function readStateFromUrl(): { view: AppViewMode; nodeId: string | null; tab: DrawerTab } {
+function readStateFromUrl(): {
+	view: AppViewMode;
+	nodeId: string | null;
+	tab: DrawerTab;
+	termId: string | null;
+} {
 	const params = new URLSearchParams(window.location.search);
 	const rawView = params.get("view");
-	const view: AppViewMode = rawView === "index" || rawView === "qa" ? rawView : "map";
+	const view: AppViewMode =
+		rawView === "index" || rawView === "qa" || rawView === "glossary" ? rawView : "map";
 	const nodeId = params.get("node");
 	const tab: DrawerTab = params.get("tab") === "qa" ? "qa" : "doc";
-	return { view, nodeId, tab };
+	const termId = params.get("term");
+	return { view, nodeId, tab, termId };
 }
 
-function writeStateToUrl(view: AppViewMode, nodeId: string | null, tab: DrawerTab) {
+function writeStateToUrl(
+	view: AppViewMode,
+	nodeId: string | null,
+	tab: DrawerTab,
+	termId: string | null = null,
+) {
 	const params = new URLSearchParams();
 	if (view !== "map") params.set("view", view);
-	if (nodeId) {
+	if (view === "map" && nodeId) {
 		params.set("node", nodeId);
 		if (tab === "qa") params.set("tab", "qa");
+	}
+	if (view === "glossary" && termId) {
+		params.set("term", termId);
 	}
 	const query = params.toString();
 	const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
@@ -36,6 +53,7 @@ export function App() {
 	const [viewMode, setViewMode] = useState<AppViewMode>(initial.view);
 	const [selectedDocId, setSelectedDocId] = useState<string | null>(initial.nodeId);
 	const [drawerTab, setDrawerTab] = useState<DrawerTab>(initial.tab);
+	const [highlightedTermId, setHighlightedTermId] = useState<string | null>(initial.termId);
 	const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(
 		initial.nodeId ? { nodeId: initial.nodeId, nonce: 1 } : null,
 	);
@@ -53,6 +71,7 @@ export function App() {
 			setViewMode(state.view);
 			setSelectedDocId(state.nodeId);
 			setDrawerTab(state.tab);
+			setHighlightedTermId(state.termId);
 			if (state.nodeId) {
 				setFocusRequest((prev) => ({
 					nodeId: state.nodeId as string,
@@ -68,8 +87,16 @@ export function App() {
 		setViewMode("map");
 		setSelectedDocId(docId);
 		setDrawerTab(tab);
+		setHighlightedTermId(null);
 		setFocusRequest((prev) => ({ nodeId: docId, nonce: (prev?.nonce ?? 0) + 1 }));
 		writeStateToUrl("map", docId, tab);
+	}, []);
+
+	const openGlossaryTerm = useCallback((termId: string) => {
+		setViewMode("glossary");
+		setSelectedDocId(null);
+		setHighlightedTermId(termId);
+		writeStateToUrl("glossary", null, "doc", termId);
 	}, []);
 
 	const handleSelectMapNode = useCallback(
@@ -87,6 +114,7 @@ export function App() {
 
 	const handleChangeView = useCallback((nextView: AppViewMode) => {
 		setViewMode(nextView);
+		setHighlightedTermId(null);
 		if (nextView !== "map") {
 			setSelectedDocId(null);
 			writeStateToUrl(nextView, null, "doc");
@@ -104,15 +132,18 @@ export function App() {
 	);
 
 	const activeDoc = selectedDocId ? (docById.get(selectedDocId) ?? null) : null;
+	const glossary = bundle.glossary ?? [];
 
 	return (
 		<div className="app-shell">
 			<TopBar
 				viewMode={viewMode}
 				documents={bundle.documents}
+				glossary={glossary}
 				resumeDocId={resumeDoc?.id ?? null}
 				onChangeView={handleChangeView}
 				onSelectSearchResult={openDocument}
+				onSelectGlossaryTerm={openGlossaryTerm}
 				onOpenResume={() => {
 					if (resumeDoc) openDocument(resumeDoc.id, "doc");
 				}}
@@ -143,6 +174,14 @@ export function App() {
 							/>
 						)}
 					</div>
+				) : viewMode === "glossary" ? (
+					<GlossaryView
+						entries={glossary}
+						categories={bundle.categories}
+						documents={bundle.documents}
+						highlightedTermId={highlightedTermId}
+						onOpenDocument={openDocument}
+					/>
 				) : (
 					<IndexView
 						mode={viewMode}
@@ -152,6 +191,13 @@ export function App() {
 					/>
 				)}
 			</main>
+
+			<GlossaryTooltipHost
+				glossary={glossary}
+				categories={bundle.categories}
+				onOpenGlossaryTerm={openGlossaryTerm}
+				onOpenDocument={openDocument}
+			/>
 		</div>
 	);
 }
