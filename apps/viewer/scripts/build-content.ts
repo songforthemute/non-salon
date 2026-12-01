@@ -5,7 +5,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
-import { marked } from "marked";
 import { computeMindmapLayout } from "../src/lib/layout.js";
 import type {
 	AccentColor,
@@ -14,8 +13,8 @@ import type {
 	InterviewQuestion,
 	StudyBundle,
 	StudyDocument,
-	TocHeading,
 } from "../src/types.js";
+import { renderMarkdown, renderMarkdownWithToc, slugify, stripHtml } from "./markdown.js";
 
 const FIXTURES_DIR = path.join(process.cwd(), "fixtures/studies");
 const OUTPUT_PATH = path.join(process.cwd(), "src/generated/content.json");
@@ -33,48 +32,6 @@ type RawQuestion = {
 	a?: string;
 	followUps?: string[];
 };
-
-function slugify(value: string): string {
-	return value
-		.trim()
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}\s-]/gu, "")
-		.replace(/\s+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-|-$/g, "");
-}
-
-function stripHtml(html: string): string {
-	return html
-		.replace(/<[^>]+>/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
-function renderMarkdownWithToc(markdown: string): { html: string; toc: TocHeading[] } {
-	const toc: TocHeading[] = [];
-	const usedIds = new Set<string>();
-	const renderer = new marked.Renderer();
-	const defaultHeading = renderer.heading.bind(renderer);
-
-	renderer.heading = function (token) {
-		if (token.depth === 2 || token.depth === 3) {
-			const plain = stripHtml(this.parser.parseInline(token.tokens));
-			let id = slugify(plain) || `section-${toc.length + 1}`;
-			let suffix = 2;
-			while (usedIds.has(id)) {
-				id = `${id}-${suffix++}`;
-			}
-			usedIds.add(id);
-			toc.push({ id, level: token.depth, text: plain });
-			return `<h${token.depth} id="${id}">${this.parser.parseInline(token.tokens)}</h${token.depth}>\n`;
-		}
-		return defaultHeading(token);
-	};
-
-	const html = marked.parse(markdown, { renderer, gfm: true, breaks: false }) as string;
-	return { html, toc };
-}
 
 async function collectMarkdownFiles(dir: string, rootDir = dir): Promise<string[]> {
 	const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -230,7 +187,7 @@ export async function compileStudiesDirectory(
 			.filter((item) => typeof item?.q === "string" && item.q.trim().length > 0)
 			.map((item, index) => {
 				const answerMd = typeof item.a === "string" ? item.a.trim() : "";
-				const answerHtml = answerMd ? (marked.parse(answerMd, { gfm: true }) as string) : "";
+				const answerHtml = answerMd ? renderMarkdown(answerMd) : "";
 				return {
 					id: `${id}-q-${index + 1}`,
 					question: (item.q as string).trim(),

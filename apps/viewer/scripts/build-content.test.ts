@@ -37,5 +37,13 @@ describe("compileStudiesDirectory", () => {
 
 		const resumeDoc = bundle.documents.find((d) => d.type === "resume");
 		expect(resumeDoc?.id).toBe("resume-profile");
+
+		// Ensure no CJK/punctuation bold syntax leaked as raw `**` in rendered HTML.
+		for (const doc of bundle.documents) {
+			expect(doc.bodyHtml).not.toContain("**");
+			for (const q of doc.questions) {
+				expect(q.answerHtml).not.toContain("**");
+			}
+		}
 	});
 });

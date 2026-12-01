@@ -74,7 +74,14 @@ export function TopBar({
 						type="button"
 						className={viewMode === "map" ? "is-active" : ""}
 						aria-current={viewMode === "map" ? "page" : undefined}
-						onClick={() => onChangeView("map")}
+						onClick={(event) => {
+							event.currentTarget.scrollIntoView({
+								behavior: "smooth",
+								inline: "nearest",
+								block: "nearest",
+							});
+							onChangeView("map");
+						}}
 					>
 						Map
 					</button>
@@ -82,7 +89,14 @@ export function TopBar({
 						type="button"
 						className={viewMode === "index" ? "is-active" : ""}
 						aria-current={viewMode === "index" ? "page" : undefined}
-						onClick={() => onChangeView("index")}
+						onClick={(event) => {
+							event.currentTarget.scrollIntoView({
+								behavior: "smooth",
+								inline: "nearest",
+								block: "nearest",
+							});
+							onChangeView("index");
+						}}
 					>
 						Index
 					</button>
@@ -90,12 +104,29 @@ export function TopBar({
 						type="button"
 						className={viewMode === "qa" ? "is-active" : ""}
 						aria-current={viewMode === "qa" ? "page" : undefined}
-						onClick={() => onChangeView("qa")}
+						onClick={(event) => {
+							event.currentTarget.scrollIntoView({
+								behavior: "smooth",
+								inline: "nearest",
+								block: "nearest",
+							});
+							onChangeView("qa");
+						}}
 					>
 						Q&amp;A
 					</button>
 					{resumeDocId && (
-						<button type="button" onClick={onOpenResume}>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.scrollIntoView({
+									behavior: "smooth",
+									inline: "nearest",
+									block: "nearest",
+								});
+								onOpenResume();
+							}}
+						>
 							Resume
 						</button>
 					)}
