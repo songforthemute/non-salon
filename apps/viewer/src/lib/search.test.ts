@@ -23,7 +23,14 @@ const docs: StudyDocument[] = [
 				question: "Promise.then과 setTimeout 실행 순서는?",
 				answerHtml: "<p>Microtask first</p>",
 				answerText: "Microtask first",
-				followUps: ["requestAnimationFrame 타이밍은?"],
+				followUps: [
+					{
+						id: "q-1-f-1",
+						question: "requestAnimationFrame 타이밍은?",
+						hint: "페인트 직전 프레임 주기",
+						answerText: "브라우저 페인트 직전에 호출됩니다.",
+					},
+				],
 			},
 		],
 	},

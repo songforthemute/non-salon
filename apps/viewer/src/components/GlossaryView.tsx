@@ -63,7 +63,7 @@ export function GlossaryView({
 }: GlossaryViewProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("all");
 	const [filterQuery, setFilterQuery] = useState("");
-	const [hideDefinitions, setHideDefinitions] = useState(false);
+	const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
 	const [shuffleSeed, setShuffleSeed] = useState(0);
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
@@ -120,6 +120,30 @@ export function GlossaryView({
 		return [...seen.entries()];
 	}, [filteredEntries, shuffleSeed]);
 
+	const allVisibleShown =
+		filteredEntries.length > 0 && filteredEntries.every((entry) => !hiddenIds.has(entry.id));
+
+	const toggleAllDefinitions = () => {
+		setHiddenIds((prev) => {
+			const next = new Set(prev);
+			if (allVisibleShown) {
+				for (const entry of filteredEntries) next.add(entry.id);
+			} else {
+				for (const entry of filteredEntries) next.delete(entry.id);
+			}
+			return next;
+		});
+	};
+
+	const toggleSingleDefinition = (entryId: string) => {
+		setHiddenIds((prev) => {
+			const next = new Set(prev);
+			if (next.has(entryId)) next.delete(entryId);
+			else next.add(entryId);
+			return next;
+		});
+	};
+
 	return (
 		<div className="page-surface">
 			<div className="page-container">
@@ -144,12 +168,8 @@ export function GlossaryView({
 								가나다순
 							</button>
 						)}
-						<button
-							type="button"
-							className="ghost-btn"
-							onClick={() => setHideDefinitions((prev) => !prev)}
-						>
-							{hideDefinitions ? "정의 모두 보기" : "정의 숨기기"}
+						<button type="button" className="ghost-btn" onClick={toggleAllDefinitions}>
+							{allVisibleShown ? "정의 모두 숨기기" : "정의 모두 보기"}
 						</button>
 					</div>
 				</header>
@@ -220,10 +240,11 @@ export function GlossaryView({
 								.map((id) => docById.get(id))
 								.filter((doc): doc is StudyDocument => Boolean(doc));
 							const isHighlighted = highlightedTermId === entry.id;
+							const isHidden = hiddenIds.has(entry.id);
 
 							return (
 								<article
-									key={`${entry.id}-${shuffleSeed}-${hideDefinitions ? "hidden" : "shown"}`}
+									key={entry.id}
 									id={`glossary-term-${entry.id}`}
 									className={`glossary-card ${isHighlighted ? "is-highlighted" : ""}`}
 								>
@@ -247,15 +268,15 @@ export function GlossaryView({
 										</ul>
 									)}
 
-									{hideDefinitions ? (
-										<details className="glossary-reveal">
-											<summary>정의 확인하기</summary>
-											<div
-												className="markdown-body glossary-definition"
-												// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
-												dangerouslySetInnerHTML={{ __html: entry.definitionHtml }}
-											/>
-										</details>
+									{isHidden ? (
+										<button
+											type="button"
+											className="glossary-reveal-btn"
+											aria-expanded={false}
+											onClick={() => toggleSingleDefinition(entry.id)}
+										>
+											정의 확인하기
+										</button>
 									) : (
 										<div
 											className="markdown-body glossary-definition"

@@ -10,6 +10,7 @@ import type {
 	AccentColor,
 	CategoryMeta,
 	DocumentKind,
+	FollowUpItem,
 	GlossaryEntry,
 	InterviewQuestion,
 	StudyBundle,
@@ -29,10 +30,19 @@ type RawMapYaml = {
 	categories?: Record<string, { label?: string; color?: string; order?: number }>;
 };
 
+type RawFollowUp =
+	| string
+	| {
+			q?: string;
+			hint?: string;
+			a?: string;
+			doc?: string;
+	  };
+
 type RawQuestion = {
 	q?: string;
 	a?: string;
-	followUps?: string[];
+	followUps?: RawFollowUp[];
 };
 
 type RawGlossaryItem = {
@@ -284,16 +294,55 @@ export async function compileStudiesDirectory(
 				const rawAnswerHtml = answerMd ? renderMarkdown(answerMd) : "";
 				const answerText = stripHtml(rawAnswerHtml);
 				const answerHtml = annotateGlossary(rawAnswerHtml);
+				const followUps: FollowUpItem[] = Array.isArray(item.followUps)
+					? item.followUps.flatMap((rawFollowUp, fIndex): FollowUpItem[] => {
+							if (typeof rawFollowUp === "string") {
+								const trimmed = rawFollowUp.trim();
+								return trimmed
+									? [{ id: `${id}-q-${index + 1}-f-${fIndex + 1}`, question: trimmed }]
+									: [];
+							}
+							if (rawFollowUp && typeof rawFollowUp === "object") {
+								const question = typeof rawFollowUp.q === "string" ? rawFollowUp.q.trim() : "";
+								if (!question) return [];
+								const hint =
+									typeof rawFollowUp.hint === "string" && rawFollowUp.hint.trim()
+										? rawFollowUp.hint.trim()
+										: undefined;
+								const followAnswerMd =
+									typeof rawFollowUp.a === "string" ? rawFollowUp.a.trim() : "";
+								const rawFollowAnswerHtml = followAnswerMd ? renderMarkdown(followAnswerMd) : "";
+								const followAnswerText = rawFollowAnswerHtml
+									? stripHtml(rawFollowAnswerHtml)
+									: undefined;
+								const followAnswerHtml = rawFollowAnswerHtml
+									? annotateGlossary(rawFollowAnswerHtml)
+									: undefined;
+								const relatedDocId =
+									typeof rawFollowUp.doc === "string" && rawFollowUp.doc.trim()
+										? rawFollowUp.doc.trim()
+										: undefined;
+								return [
+									{
+										id: `${id}-q-${index + 1}-f-${fIndex + 1}`,
+										question,
+										...(hint ? { hint } : {}),
+										...(followAnswerHtml ? { answerHtml: followAnswerHtml } : {}),
+										...(followAnswerText ? { answerText: followAnswerText } : {}),
+										...(relatedDocId ? { relatedDocId } : {}),
+									},
+								];
+							}
+							return [];
+						})
+					: [];
+
 				return {
 					id: `${id}-q-${index + 1}`,
 					question: (item.q as string).trim(),
 					answerHtml,
 					answerText,
-					followUps: Array.isArray(item.followUps)
-						? item.followUps.filter(
-								(f): f is string => typeof f === "string" && f.trim().length > 0,
-							)
-						: [],
+					followUps,
 				};
 			});
 

@@ -83,8 +83,12 @@ questions:
       React는 컴포넌트별 Fiber 노드의 `memoizedState`에 Hook 상태를 **호출 순서 기반 단일 연결 리스트**로 저장합니다.
       조건문 때문에 렌더마다 호출 순서가 달라지면 이전 렌더의 Hook 슬롯과 현재 Hook이 어긋나 잘못된 상태를 읽게 됩니다.
     followUps:
-      - useEffect와 useLayoutEffect의 실행 시점 차이는?
-      - stale closure 문제가 발생했을 때 해결하는 패턴은?
+      - q: useEffect와 useLayoutEffect의 실행 시점 차이는?
+        hint: DOM 커밋 직후 동기 실행 vs 브라우저 페인트 이후 비동기 실행으로 나눠보세요.
+        a: |
+          `useLayoutEffect`는 DOM 커밋 직후 **페인트 이전**에 동기 실행되어 레이아웃 보정 시 깜빡임을 막고, `useEffect`는 **페인트 이후** 비동기 실행됩니다.
+        doc: browser-rendering
+      - stale closure 문제가 발생했을 때 해결하는 패턴은?  # 단순 문자열도 호환됨
 ---
 
 ## 1. 핵심 개념

@@ -26,6 +26,11 @@ describe("compileStudiesDirectory", () => {
 		expect(fiberDoc?.questions.length).toBeGreaterThan(0);
 		expect(fiberDoc?.questions[0].answerHtml).toContain("<ul>");
 		expect(fiberDoc?.questions[0].answerHtml).toContain("<strong>");
+		expect(fiberDoc?.questions[0].followUps[0]).toMatchObject({
+			question: expect.stringContaining("key"),
+			hint: expect.any(String),
+			answerHtml: expect.stringContaining("<strong>"),
+		});
 
 		const hooksDoc = bundle.documents.find((d) => d.id === "react-hooks");
 		expect(hooksDoc?.parent).toBe("react-fiber");
@@ -49,6 +54,9 @@ describe("compileStudiesDirectory", () => {
 			expect(doc.bodyHtml).not.toContain("**");
 			for (const q of doc.questions) {
 				expect(q.answerHtml).not.toContain("**");
+				for (const f of q.followUps) {
+					expect(f.answerHtml ?? "").not.toContain("**");
+				}
 			}
 		}
 		for (const entry of bundle.glossary) {

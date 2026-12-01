@@ -59,7 +59,12 @@ export function searchDocuments(
 			(q) =>
 				q.question.toLowerCase().includes(query) ||
 				q.answerText.toLowerCase().includes(query) ||
-				q.followUps.some((f) => f.toLowerCase().includes(query)),
+				q.followUps.some(
+					(f) =>
+						f.question.toLowerCase().includes(query) ||
+						(f.hint?.toLowerCase().includes(query) ?? false) ||
+						(f.answerText?.toLowerCase().includes(query) ?? false),
+				),
 		);
 		if (matchedQuestion) {
 			matches.push({

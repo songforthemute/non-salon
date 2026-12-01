@@ -8,12 +8,21 @@ export type TocHeading = {
 	text: string;
 };
 
+export type FollowUpItem = {
+	id: string;
+	question: string;
+	hint?: string;
+	answerHtml?: string;
+	answerText?: string;
+	relatedDocId?: string;
+};
+
 export type InterviewQuestion = {
 	id: string;
 	question: string;
 	answerHtml: string;
 	answerText: string;
-	followUps: string[];
+	followUps: FollowUpItem[];
 };
 
 export type StudyDocument = {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { FollowUpList } from "@/components/FollowUpList";
 import type { CategoryMeta, StudyDocument } from "@/types";
 
 export type DrawerTab = "doc" | "qa";
@@ -22,7 +23,7 @@ export function DocumentDrawer({
 	onNavigateToDoc,
 	onClose,
 }: DocumentDrawerProps) {
-	const [answersExpanded, setAnswersExpanded] = useState(false);
+	const [openQuestionIds, setOpenQuestionIds] = useState<Set<string>>(() => new Set());
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -32,8 +33,12 @@ export function DocumentDrawer({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [onClose]);
 
+	const docById = useMemo(
+		() => new Map(allDocuments.map((item) => [item.id, item])),
+		[allDocuments],
+	);
+
 	const connectedDocs = useMemo(() => {
-		const byId = new Map(allDocuments.map((item) => [item.id, item]));
 		const ids = new Set<string>();
 		if (doc.parent) ids.add(doc.parent);
 		for (const rel of doc.related) ids.add(rel);
@@ -44,12 +49,32 @@ export function DocumentDrawer({
 		}
 		ids.delete(doc.id);
 		return [...ids]
-			.map((id) => byId.get(id))
+			.map((id) => docById.get(id))
 			.filter((item): item is StudyDocument => Boolean(item));
-	}, [allDocuments, doc]);
+	}, [allDocuments, doc, docById]);
 
 	const hasQuestions = doc.questions.length > 0;
 	const effectiveTab: DrawerTab = activeTab === "qa" && !hasQuestions ? "doc" : activeTab;
+
+	const openCount = doc.questions.filter((q) => openQuestionIds.has(q.id)).length;
+	const allOpen = hasQuestions && openCount === doc.questions.length;
+
+	const toggleQuestion = (questionId: string) => {
+		setOpenQuestionIds((prev) => {
+			const next = new Set(prev);
+			if (next.has(questionId)) next.delete(questionId);
+			else next.add(questionId);
+			return next;
+		});
+	};
+
+	const toggleAllQuestions = () => {
+		if (allOpen) {
+			setOpenQuestionIds(new Set());
+		} else {
+			setOpenQuestionIds(new Set(doc.questions.map((q) => q.id)));
+		}
+	};
 
 	return (
 		<aside className="doc-drawer" aria-label={doc.title}>
@@ -143,45 +168,55 @@ export function DocumentDrawer({
 				) : (
 					<div className="qa-panel">
 						<div className="qa-toolbar">
-							<span className="qa-hint">질문을 보고 스스로 답한 뒤 펼쳐서 확인하세요.</span>
-							<button
-								type="button"
-								className="ghost-btn"
-								onClick={() => setAnswersExpanded((prev) => !prev)}
-							>
-								{answersExpanded ? "답변 모두 가리기" : "답변 모두 보기"}
+							<span className="qa-hint">
+								질문을 보고 스스로 답한 뒤 펼쳐서 확인하세요.
+								{openCount > 0 && (
+									<span className="qa-open-count">
+										{" "}
+										({openCount}/{doc.questions.length} 열림)
+									</span>
+								)}
+							</span>
+							<button type="button" className="ghost-btn" onClick={toggleAllQuestions}>
+								{allOpen ? "답변 모두 가리기" : "답변 모두 보기"}
 							</button>
 						</div>
 						<div className="qa-list">
-							{doc.questions.map((item, idx) => (
-								<details
-									key={`${item.id}-${answersExpanded ? "open" : "closed"}`}
-									className="qa-card"
-									open={answersExpanded}
-								>
-									<summary>
-										<span className="qa-index">Q{idx + 1}</span>
-										<span className="qa-question">{item.question}</span>
-									</summary>
-									<div className="qa-answer">
-										<div
-											className="markdown-body"
-											// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
-											dangerouslySetInnerHTML={{ __html: item.answerHtml }}
-										/>
-										{item.followUps.length > 0 && (
-											<div className="qa-followups">
-												<span className="strip-label">꼬리질문</span>
-												<ul>
-													{item.followUps.map((followUp) => (
-														<li key={followUp}>{followUp}</li>
-													))}
-												</ul>
+							{doc.questions.map((item, idx) => {
+								const isOpen = openQuestionIds.has(item.id);
+								const panelId = `drawer-qa-panel-${item.id}`;
+								return (
+									<article key={item.id} className={`qa-card ${isOpen ? "is-open" : ""}`}>
+										<button
+											type="button"
+											className="qa-trigger"
+											aria-expanded={isOpen}
+											aria-controls={panelId}
+											onClick={() => toggleQuestion(item.id)}
+										>
+											<span className="qa-index">Q{idx + 1}</span>
+											<span className="qa-question">{item.question}</span>
+											<span className="qa-chevron" aria-hidden="true">
+												▾
+											</span>
+										</button>
+										{isOpen && (
+											<div id={panelId} className="qa-answer">
+												<div
+													className="markdown-body"
+													// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
+													dangerouslySetInnerHTML={{ __html: item.answerHtml }}
+												/>
+												<FollowUpList
+													followUps={item.followUps}
+													docById={docById}
+													onOpenDocument={(docId) => onNavigateToDoc(docId)}
+												/>
 											</div>
 										)}
-									</div>
-								</details>
-							))}
+									</article>
+								);
+							})}
 						</div>
 					</div>
 				)}

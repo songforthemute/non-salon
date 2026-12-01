@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FollowUpList } from "@/components/FollowUpList";
 import type { CategoryMeta, StudyDocument } from "@/types";
 
 interface IndexViewProps {
@@ -11,9 +12,10 @@ interface IndexViewProps {
 export function IndexView({ mode, categories, documents, onOpenDocument }: IndexViewProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("all");
 	const [shuffleSeed, setShuffleSeed] = useState(0);
-	const [showAllAnswers, setShowAllAnswers] = useState(false);
+	const [openQuestionIds, setOpenQuestionIds] = useState<Set<string>>(() => new Set());
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
+	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
 
 	const filteredDocs = useMemo(
 		() =>
@@ -44,6 +46,30 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 		return copy;
 	}, [filteredDocs, shuffleSeed]);
 
+	const openVisibleCount = allQuestions.filter((q) => openQuestionIds.has(q.id)).length;
+	const allVisibleOpen = allQuestions.length > 0 && openVisibleCount === allQuestions.length;
+
+	const toggleQuestion = (questionId: string) => {
+		setOpenQuestionIds((prev) => {
+			const next = new Set(prev);
+			if (next.has(questionId)) next.delete(questionId);
+			else next.add(questionId);
+			return next;
+		});
+	};
+
+	const toggleAllVisible = () => {
+		setOpenQuestionIds((prev) => {
+			const next = new Set(prev);
+			if (allVisibleOpen) {
+				for (const q of allQuestions) next.delete(q.id);
+			} else {
+				for (const q of allQuestions) next.add(q.id);
+			}
+			return next;
+		});
+	};
+
 	return (
 		<div className="page-surface">
 			<div className="page-container">
@@ -52,7 +78,7 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 						<h1>{mode === "qa" ? "면접 Q&A 자기점검" : "전체 키워드 인덱스"}</h1>
 						<p className="surface-desc">
 							{mode === "qa"
-								? `총 ${allQuestions.length}개의 예상 질문 · 답변을 가린 채 먼저 말해보고 펼쳐 확인하세요.`
+								? `총 ${allQuestions.length}개의 예상 질문${openVisibleCount > 0 ? ` (${openVisibleCount}개 열림)` : ""} · 답변을 가린 채 먼저 말해보고 펼쳐 확인하세요.`
 								: `총 ${filteredDocs.length}개의 키워드 문서 · 클릭하면 마인드맵에서 해당 위치로 이동하며 문서를 엽니다.`}
 						</p>
 					</div>
@@ -65,12 +91,8 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 							>
 								랜덤 셔플
 							</button>
-							<button
-								type="button"
-								className="ghost-btn"
-								onClick={() => setShowAllAnswers((prev) => !prev)}
-							>
-								{showAllAnswers ? "답변 모두 가리기" : "답변 모두 보기"}
+							<button type="button" className="ghost-btn" onClick={toggleAllVisible}>
+								{allVisibleOpen ? "답변 모두 가리기" : "답변 모두 보기"}
 							</button>
 						</div>
 					)}
@@ -151,13 +173,17 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 					<div className="qa-deck">
 						{allQuestions.map((item, idx) => {
 							const cat = categoryById.get(item.category);
+							const isOpen = openQuestionIds.has(item.id);
+							const panelId = `deck-qa-panel-${item.id}`;
 							return (
-								<details
-									key={`${item.id}-${shuffleSeed}-${showAllAnswers ? "open" : "closed"}`}
-									className="qa-card"
-									open={showAllAnswers}
-								>
-									<summary>
+								<article key={item.id} className={`qa-card ${isOpen ? "is-open" : ""}`}>
+									<button
+										type="button"
+										className="qa-trigger"
+										aria-expanded={isOpen}
+										aria-controls={panelId}
+										onClick={() => toggleQuestion(item.id)}
+									>
 										<span className="qa-index">Q{idx + 1}</span>
 										<div className="qa-summary-main">
 											<span className="qa-question">{item.question}</span>
@@ -165,34 +191,34 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 												{item.keyword}
 											</span>
 										</div>
-									</summary>
-									<div className="qa-answer">
-										<div
-											className="markdown-body"
-											// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
-											dangerouslySetInnerHTML={{ __html: item.answerHtml }}
-										/>
-										{item.followUps.length > 0 && (
-											<div className="qa-followups">
-												<span className="strip-label">꼬리질문</span>
-												<ul>
-													{item.followUps.map((f) => (
-														<li key={f}>{f}</li>
-													))}
-												</ul>
+										<span className="qa-chevron" aria-hidden="true">
+											▾
+										</span>
+									</button>
+									{isOpen && (
+										<div id={panelId} className="qa-answer">
+											<div
+												className="markdown-body"
+												// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
+												dangerouslySetInnerHTML={{ __html: item.answerHtml }}
+											/>
+											<FollowUpList
+												followUps={item.followUps}
+												docById={docById}
+												onOpenDocument={onOpenDocument}
+											/>
+											<div className="qa-card-actions">
+												<button
+													type="button"
+													className="inline-link-btn"
+													onClick={() => onOpenDocument(item.docId, "doc")}
+												>
+													맵에서 {item.keyword} 문서 보기 →
+												</button>
 											</div>
-										)}
-										<div className="qa-card-actions">
-											<button
-												type="button"
-												className="inline-link-btn"
-												onClick={() => onOpenDocument(item.docId, "doc")}
-											>
-												맵에서 {item.keyword} 문서 보기 →
-											</button>
 										</div>
-									</div>
-								</details>
+									)}
+								</article>
 							);
 						})}
 					</div>
