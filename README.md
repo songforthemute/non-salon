@@ -57,7 +57,7 @@ non-salon/
 | 패키지 | 경로 | 상태 | 책임 및 배포 대상 |
 |--------|------|------|-------------------|
 | `@non-salon/blog` | `apps/blog` | 운영 중 | Notion을 CMS로 사용하는 Astro 기반 정적 블로그 (`https://non.salon`, Cloudflare Pages) |
-| `@non-salon/viewer` | `apps/viewer` | 개발 중 | CS 지식·기술 면접·이력서 마인드맵 탐색용 React + Vite 앱 (`study.non.salon` 예정) |
+| `@non-salon/viewer` | `apps/viewer` | 운영 중 | CS 지식·기술 면접·용어 사전·이력서 마인드맵 탐색용 React + Vite 앱 (`studies.non.salon`, Cloudflare Workers Static Assets) |
 | `@non-salon/native` | `apps/native` | 예정 | Viewer를 WebView로 제공하는 React Native 기반 iOS/macOS 앱 |
 
 ### `@non-salon/blog` 기술 스택
@@ -199,8 +199,8 @@ pnpm --filter @non-salon/viewer build:ci
 
 저장소에는 별도의 GitHub Actions 배포 워크플로가 없으며, Cloudflare Pages 프로젝트 설정으로 배포를 관리한다.
 
-- **Blog (`non.salon`)**: Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions는 `apps/blog/functions/`에서 자동 인식)
-- **Viewer (`study.non.salon`, 예정)**: 별도의 Cloudflare Pages 프로젝트로 분리하여 독립 배포
+- **Blog (`non.salon`)**: Cloudflare Pages — Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions는 `apps/blog/functions/`에서 자동 인식)
+- **Viewer (`studies.non.salon`)**: Cloudflare Workers Static Assets (`non-salon-studies`) — Root directory `apps/viewer`, Build command `pnpm run build`, Deploy command `npx wrangler deploy`, 설정 파일 `apps/viewer/wrangler.jsonc`
 
 ## 향후 애플리케이션 추가 원칙
 

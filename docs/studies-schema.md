@@ -168,14 +168,18 @@ cp apps/viewer/.env.example apps/viewer/.env
 pnpm --filter @non-salon/viewer dev
 ```
 
-### Cloudflare Pages 배포 시 (`study.non.salon`, 추후)
+### Cloudflare Workers (Static Assets) 배포 시 (`studies.non.salon`)
 
+- **Worker 이름:** `non-salon-studies` (`apps/viewer/wrangler.jsonc`)
+- **Production branch:** `main`
 - **Root directory:** `apps/viewer`
-- **Build command:** `pnpm build`
-- **Build output directory:** `dist`
-- **Environment variables:**
+- **Build command:** `pnpm run build`
+- **Deploy command:** `npx wrangler deploy`
+- **Build watch paths:** `apps/viewer/*`, `pnpm-lock.yaml`, `package.json`, `pnpm-workspace.yaml`
+- **Build variables & secrets:**
+  - `NODE_VERSION=24`
   - `STUDIES_REPO=songforthemute/studies`
   - `STUDIES_BRANCH=main`
   - `STUDIES_GITHUB_TOKEN=<Contents: Read-only 권한의 Fine-grained PAT>`
-- **비공개 운영을 원할 때:** Cloudflare Zero Trust Access 정책을 `study.non.salon`에 적용하면 별도 인증 백엔드 없이 본인만 접근하도록 보호할 수 있다.
-- **콘텐츠 푸시 시 자동 재빌드:** Cloudflare Pages Deploy Hook URL을 발급해 `songforthemute/studies`의 GitHub Action에서 `main` 푸시 시 호출하면 새 글이 바로 반영된다.
+- **SEO 차단:** `apps/viewer/index.html`의 `<meta name="robots" content="noindex, nofollow, noarchive" />`와 `apps/viewer/public/_headers`의 `X-Robots-Tag`로 검색엔진 색인을 차단한다.
+- **비공개 운영을 원할 때:** Worker의 **Access** 탭(Cloudflare Zero Trust Access)을 켜면 별도 인증 백엔드 없이 본인만 접근하도록 보호할 수 있다.

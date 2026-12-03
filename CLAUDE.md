@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **현재 활성 앱:**
   - `apps/blog` (`@non-salon/blog`) — Notion을 CMS로 사용하는 Astro 기반 정적 블로그, Cloudflare Pages(`https://non.salon`) 배포.
-  - `apps/viewer` (`@non-salon/viewer`) — 프론트엔드 기술 면접·CS 지식·이력서 탐색용 React + Vite 마인드맵 뷰어 (`study.non.salon` 배포 예정).
+  - `apps/viewer` (`@non-salon/viewer`) — 프론트엔드 기술 면접·CS 지식·용어 사전·이력서 탐색용 React + Vite 마인드맵 뷰어 (`studies.non.salon`, Cloudflare Workers Static Assets).
 - **향후 추가 예정:** `apps/native` (Viewer를 WebView로 제공하는 React Native iOS/macOS 앱).
 - **설계 원칙:** Turborepo/Nx/Lerna 등 별도 모노레포 도구 미도입, 실제 공통 코드가 생기기 전까지 `packages/` 미구성, 루트 단일 `pnpm-lock.yaml` 유지.
 
@@ -163,7 +163,7 @@ Astro Content Collections를 사용하지 않음. `apps/blog/data/posts.json`은
   - `.github/workflows/viewer-ci.yml` — `main` 대상 PR에서 `apps/viewer/**` 또는 공통 설정 변경 시 실행 (`Lint`, `Typecheck`, `Test`, `Build`).
 - **CD:** 저장소 내 별도 GitHub Actions 배포 워크플로는 없으며 Cloudflare Pages 프로젝트 설정으로 배포한다.
   - `@non-salon/blog` (`non.salon`): Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions `apps/blog/functions/` 자동 인식).
-  - `@non-salon/viewer` (`study.non.salon`, 예정): 별도의 Cloudflare Pages 프로젝트 (`Root directory: apps/viewer`, `Build command: pnpm build`, `Build output directory: dist`, `STUDIES_REPO` + `STUDIES_GITHUB_TOKEN`).
+  - `@non-salon/viewer` (`studies.non.salon`): Cloudflare Workers Static Assets (`non-salon-studies`, `apps/viewer/wrangler.jsonc`, Root directory `apps/viewer`, Build command `pnpm run build`, Deploy command `npx wrangler deploy`, Build watch paths `apps/viewer/*`).
 
 ## Adding New Applications
 
