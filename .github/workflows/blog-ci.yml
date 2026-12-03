@@ -6,10 +6,6 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "apps/blog/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "biome.json"
       - ".github/workflows/blog-ci.yml"
 
 permissions:

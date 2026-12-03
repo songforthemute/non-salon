@@ -1,0 +1,23 @@
+title: Frontend Interview Map
+subtitle: CS · Browser · JavaScript · React · Resume
+categories:
+  browser:
+    label: Browser & Web
+    color: sky
+    order: 1
+  javascript:
+    label: JS & TypeScript
+    color: amber
+    order: 2
+  react:
+    label: React
+    color: violet
+    order: 3
+  network:
+    label: Network & Security
+    color: emerald
+    order: 4
+  resume:
+    label: Resume
+    color: rose
+    order: 5

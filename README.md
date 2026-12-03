@@ -16,19 +16,31 @@
 non-salon/
 ├── .github/
 │   └── workflows/
-│       └── blog-ci.yml         # @non-salon/blog 전용 CI (향후 viewer-ci.yml, native-ci.yml 추가 예정)
+│       ├── blog-ci.yml         # @non-salon/blog 전용 CI
+│       └── viewer-ci.yml       # @non-salon/viewer 전용 CI
 ├── apps/
-│   └── blog/                   # @non-salon/blog — Astro + Notion CMS 정적 블로그 (https://non.salon)
-│       ├── data/               # published-dates.json 및 빌드 시 생성되는 posts.json
-│       ├── fixtures/           # CI용 결정적 빌드 fixture
-│       ├── functions/          # Cloudflare Pages Functions (api/og-image.ts)
-│       ├── public/             # 정적 에셋 및 빌드 시 생성되는 images/, media/, og/
-│       ├── scripts/            # Notion fetch, 빌드, OG 생성, Lighthouse 요약 스크립트
-│       ├── src/                # Astro 페이지, 컴포넌트, 라이브러리, 테스트
+│   ├── blog/                   # @non-salon/blog — Astro + Notion CMS 정적 블로그 (https://non.salon)
+│   │   ├── data/               # published-dates.json 및 빌드 시 생성되는 posts.json
+│   │   ├── fixtures/           # CI용 결정적 빌드 fixture
+│   │   ├── functions/          # Cloudflare Pages Functions (api/og-image.ts)
+│   │   ├── public/             # 정적 에셋 및 빌드 시 생성되는 images/, media/, og/
+│   │   ├── scripts/            # Notion fetch, 빌드, OG 생성, Lighthouse 요약 스크립트
+│   │   ├── src/                # Astro 페이지, 컴포넌트, 라이브러리, 테스트
+│   │   ├── .env.example
+│   │   ├── .lighthouserc.cjs
+│   │   ├── astro.config.mjs
+│   │   ├── tsconfig.json
+│   │   ├── vitest.config.ts
+│   │   └── package.json
+│   └── viewer/                 # @non-salon/viewer — React 마인드맵·면접 Q&A·이력서 탐색 앱
+│       ├── fixtures/studies/   # 오프라인/CI용 샘플 스터디 콘텐츠
+│       ├── public/             # Cloudflare Pages SPA fallback (_redirects)
+│       ├── scripts/            # studies 저장소/로컬 Markdown → content.json 컴파일러
+│       ├── src/                # 마인드맵 캔버스, 문서/Q&A 드로어, 인덱스/덱, 검색
 │       ├── .env.example
-│       ├── .lighthouserc.cjs
-│       ├── astro.config.mjs
+│       ├── index.html
 │       ├── tsconfig.json
+│       ├── vite.config.ts
 │       ├── vitest.config.ts
 │       └── package.json
 ├── docs/                       # PRD 및 설계/계획 문서
@@ -45,7 +57,7 @@ non-salon/
 | 패키지 | 경로 | 상태 | 책임 및 배포 대상 |
 |--------|------|------|-------------------|
 | `@non-salon/blog` | `apps/blog` | 운영 중 | Notion을 CMS로 사용하는 Astro 기반 정적 블로그 (`https://non.salon`, Cloudflare Pages) |
-| `@non-salon/viewer` | `apps/viewer` | 예정 | CS 지식·기술 면접·이력서·학습 자료 탐색용 React 앱 (`study.non.salon`, 별도 Cloudflare Pages 프로젝트) |
+| `@non-salon/viewer` | `apps/viewer` | 운영 중 | CS 지식·기술 면접·용어 사전·이력서 마인드맵 탐색용 React + Vite 앱 (`studies.non.salon`, Cloudflare Workers Static Assets) |
 | `@non-salon/native` | `apps/native` | 예정 | Viewer를 WebView로 제공하는 React Native 기반 iOS/macOS 앱 |
 
 ### `@non-salon/blog` 기술 스택
@@ -110,6 +122,21 @@ pnpm --filter @non-salon/blog test:run
 pnpm --filter @non-salon/blog lint
 ```
 
+### 로컬 개발 (`@non-salon/viewer`)
+
+```bash
+# 샘플 fixture 또는 로컬/GitHub studies 저장소 기반으로 실행 (http://localhost:5173)
+pnpm --filter @non-salon/viewer dev
+
+# 타입 검사 / 테스트 / 린트 / 결정적 CI 빌드
+pnpm --filter @non-salon/viewer typecheck
+pnpm --filter @non-salon/viewer test:run
+pnpm --filter @non-salon/viewer lint
+pnpm --filter @non-salon/viewer build:ci
+```
+
+콘텐츠 저장소(`songforthemute/studies`) 스키마와 로컬/GitHub 연동 방법은 `docs/studies-schema.md`를 참고한다.
+
 ## 스크립트
 
 ### 루트 스크립트 (`package.json`)
@@ -153,6 +180,10 @@ pnpm --filter @non-salon/blog lint
 |------|---------|------|
 | `NOTION_API_KEY` | `@non-salon/blog` | Notion Integration 토큰 (`secret_xxx` 형식) |
 | `NOTION_DATABASE_ID` | `@non-salon/blog` | Notion DB ID (32자리 hex) |
+| `STUDIES_LOCAL_DIR` | `@non-salon/viewer` | 로컬 `studies` 클론 경로 (선택, 미설정 시 GitHub 또는 fixture 사용) |
+| `STUDIES_REPO` | `@non-salon/viewer` | Private GitHub 콘텐츠 저장소 (`owner/repo`, 선택) |
+| `STUDIES_BRANCH` | `@non-salon/viewer` | `STUDIES_REPO` 브랜치명 (기본값 `main`) |
+| `STUDIES_GITHUB_TOKEN` | `@non-salon/viewer` | `STUDIES_REPO` 읽기용 GitHub PAT (선택) |
 
 ## CI/CD
 
@@ -168,8 +199,8 @@ pnpm --filter @non-salon/blog lint
 
 저장소에는 별도의 GitHub Actions 배포 워크플로가 없으며, Cloudflare Pages 프로젝트 설정으로 배포를 관리한다.
 
-- **Blog (`non.salon`)**: Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions는 `apps/blog/functions/`에서 자동 인식)
-- **Viewer (`study.non.salon`, 예정)**: 별도의 Cloudflare Pages 프로젝트로 분리하여 독립 배포
+- **Blog (`non.salon`)**: Cloudflare Pages — Root directory `apps/blog`, Build command `pnpm build`, Build output directory `dist` (Pages Functions는 `apps/blog/functions/`에서 자동 인식)
+- **Viewer (`studies.non.salon`)**: Cloudflare Workers Static Assets (`non-salon-studies`) — Root directory `apps/viewer`, Build command `pnpm run build`, Deploy command `npx wrangler deploy`, 설정 파일 `apps/viewer/wrangler.jsonc`
 
 ## 향후 애플리케이션 추가 원칙
 

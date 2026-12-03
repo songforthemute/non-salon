@@ -1,0 +1,39 @@
+{
+	"name": "@non-salon/viewer",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "프론트엔드 기술 면접·CS 지식·이력서 마인드맵 탐색 뷰어",
+	"author": "songforthemute",
+	"license": "MIT",
+	"scripts": {
+		"dev": "tsx scripts/build-content.ts && vite",
+		"build": "tsx scripts/build-content.ts && vite build",
+		"build:ci": "tsx scripts/build-content.ts --fixtures && vite build",
+		"build:content": "tsx scripts/build-content.ts",
+		"preview": "vite preview",
+		"test": "vitest",
+		"test:run": "vitest run",
+		"typecheck": "tsx scripts/build-content.ts --fixtures && tsc --noEmit",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"format": "biome format --write ."
+	},
+	"dependencies": {
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.0",
+		"@types/react": "^19.1.0",
+		"@types/react-dom": "^19.1.0",
+		"@vitejs/plugin-react": "^4.5.2",
+		"dotenv": "^17.2.3",
+		"gray-matter": "^4.0.3",
+		"marked": "^15.0.12",
+		"tsx": "^4.21.0",
+		"typescript": "^5.9.3",
+		"vite": "^6.3.5",
+		"vitest": "^4.0.18"
+	}
+}
