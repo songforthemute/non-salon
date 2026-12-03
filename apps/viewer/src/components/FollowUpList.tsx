@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toggleSetItem } from "@/lib/collections";
 import type { FollowUpItem, StudyDocument } from "@/types";
 
 interface FollowUpListProps {
@@ -13,23 +14,8 @@ export function FollowUpList({ followUps, docById, onOpenDocument }: FollowUpLis
 
 	if (followUps.length === 0) return null;
 
-	const toggleHint = (id: string) => {
-		setOpenHints((prev) => {
-			const next = new Set(prev);
-			if (next.has(id)) next.delete(id);
-			else next.add(id);
-			return next;
-		});
-	};
-
-	const toggleAnswer = (id: string) => {
-		setOpenAnswers((prev) => {
-			const next = new Set(prev);
-			if (next.has(id)) next.delete(id);
-			else next.add(id);
-			return next;
-		});
-	};
+	const toggleHint = (id: string) => setOpenHints((prev) => toggleSetItem(prev, id));
+	const toggleAnswer = (id: string) => setOpenAnswers((prev) => toggleSetItem(prev, id));
 
 	return (
 		<div className="qa-followups">

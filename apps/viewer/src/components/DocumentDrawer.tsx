@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FollowUpList } from "@/components/FollowUpList";
+import { QaCard } from "@/components/QaCard";
+import { toggleSetItem } from "@/lib/collections";
 import type { CategoryMeta, StudyDocument } from "@/types";
 
 export type DrawerTab = "doc" | "qa";
@@ -61,12 +62,7 @@ export function DocumentDrawer({
 	const allOpen = hasQuestions && openCount === doc.questions.length;
 
 	const toggleQuestion = (questionId: string) => {
-		setOpenQuestionIds((prev) => {
-			const next = new Set(prev);
-			if (next.has(questionId)) next.delete(questionId);
-			else next.add(questionId);
-			return next;
-		});
+		setOpenQuestionIds((prev) => toggleSetItem(prev, questionId));
 	};
 
 	const toggleAllQuestions = () => {
@@ -195,41 +191,18 @@ export function DocumentDrawer({
 							</button>
 						</div>
 						<div className="qa-list">
-							{doc.questions.map((item, idx) => {
-								const isOpen = openQuestionIds.has(item.id);
-								const panelId = `drawer-qa-panel-${item.id}`;
-								return (
-									<article key={item.id} className={`qa-card ${isOpen ? "is-open" : ""}`}>
-										<button
-											type="button"
-											className="qa-trigger"
-											aria-expanded={isOpen}
-											aria-controls={panelId}
-											onClick={() => toggleQuestion(item.id)}
-										>
-											<span className="qa-index">Q{idx + 1}</span>
-											<span className="qa-question">{item.question}</span>
-											<span className="qa-chevron" aria-hidden="true">
-												▾
-											</span>
-										</button>
-										{isOpen && (
-											<div id={panelId} className="qa-answer">
-												<div
-													className="markdown-body"
-													// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
-													dangerouslySetInnerHTML={{ __html: item.answerHtml }}
-												/>
-												<FollowUpList
-													followUps={item.followUps}
-													docById={docById}
-													onOpenDocument={(docId) => onNavigateToDoc(docId)}
-												/>
-											</div>
-										)}
-									</article>
-								);
-							})}
+							{doc.questions.map((item, idx) => (
+								<QaCard
+									key={item.id}
+									index={idx}
+									panelId={`drawer-qa-panel-${item.id}`}
+									question={item}
+									isOpen={openQuestionIds.has(item.id)}
+									docById={docById}
+									onToggle={() => toggleQuestion(item.id)}
+									onOpenDocument={(docId) => onNavigateToDoc(docId)}
+								/>
+							))}
 						</div>
 					</div>
 				)}

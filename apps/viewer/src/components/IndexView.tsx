@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { FollowUpList } from "@/components/FollowUpList";
+import { QaCard } from "@/components/QaCard";
+import { countByCategory, deterministicShuffle, toggleSetItem } from "@/lib/collections";
 import type { CategoryMeta, StudyDocument } from "@/types";
 
 interface IndexViewProps {
@@ -16,6 +17,7 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
 	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
+	const categoryCounts = useMemo(() => countByCategory(documents), [documents]);
 
 	const filteredDocs = useMemo(
 		() =>
@@ -34,28 +36,14 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 				category: doc.category,
 			})),
 		);
-		if (shuffleSeed === 0) return list;
-		// Deterministic Fisher-Yates shuffle keyed by shuffleSeed.
-		const copy = [...list];
-		let seed = shuffleSeed * 9301 + 49297;
-		for (let i = copy.length - 1; i > 0; i--) {
-			seed = (seed * 9301 + 49297) % 233280;
-			const j = seed % (i + 1);
-			[copy[i], copy[j]] = [copy[j], copy[i]];
-		}
-		return copy;
+		return deterministicShuffle(list, shuffleSeed);
 	}, [filteredDocs, shuffleSeed]);
 
 	const openVisibleCount = allQuestions.filter((q) => openQuestionIds.has(q.id)).length;
 	const allVisibleOpen = allQuestions.length > 0 && openVisibleCount === allQuestions.length;
 
 	const toggleQuestion = (questionId: string) => {
-		setOpenQuestionIds((prev) => {
-			const next = new Set(prev);
-			if (next.has(questionId)) next.delete(questionId);
-			else next.add(questionId);
-			return next;
-		});
+		setOpenQuestionIds((prev) => toggleSetItem(prev, questionId));
 	};
 
 	const toggleAllVisible = () => {
@@ -109,7 +97,7 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 						All ({documents.length})
 					</button>
 					{categories.map((cat) => {
-						const count = documents.filter((doc) => doc.category === cat.id).length;
+						const count = categoryCounts.get(cat.id) ?? 0;
 						if (count === 0) return null;
 						return (
 							<button
@@ -173,52 +161,19 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 					<div className="qa-deck">
 						{allQuestions.map((item, idx) => {
 							const cat = categoryById.get(item.category);
-							const isOpen = openQuestionIds.has(item.id);
-							const panelId = `deck-qa-panel-${item.id}`;
 							return (
-								<article key={item.id} className={`qa-card ${isOpen ? "is-open" : ""}`}>
-									<button
-										type="button"
-										className="qa-trigger"
-										aria-expanded={isOpen}
-										aria-controls={panelId}
-										onClick={() => toggleQuestion(item.id)}
-									>
-										<span className="qa-index">Q{idx + 1}</span>
-										<div className="qa-summary-main">
-											<span className="qa-question">{item.question}</span>
-											<span className={`qa-topic-tag accent-${cat?.color ?? "slate"}`}>
-												{item.keyword}
-											</span>
-										</div>
-										<span className="qa-chevron" aria-hidden="true">
-											▾
-										</span>
-									</button>
-									{isOpen && (
-										<div id={panelId} className="qa-answer">
-											<div
-												className="markdown-body"
-												// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
-												dangerouslySetInnerHTML={{ __html: item.answerHtml }}
-											/>
-											<FollowUpList
-												followUps={item.followUps}
-												docById={docById}
-												onOpenDocument={onOpenDocument}
-											/>
-											<div className="qa-card-actions">
-												<button
-													type="button"
-													className="inline-link-btn"
-													onClick={() => onOpenDocument(item.docId, "doc")}
-												>
-													맵에서 {item.keyword} 문서 보기 →
-												</button>
-											</div>
-										</div>
-									)}
-								</article>
+								<QaCard
+									key={item.id}
+									index={idx}
+									panelId={`deck-qa-panel-${item.id}`}
+									question={item}
+									isOpen={openQuestionIds.has(item.id)}
+									docById={docById}
+									onToggle={() => toggleQuestion(item.id)}
+									onOpenDocument={onOpenDocument}
+									topicTag={{ label: item.keyword, color: cat?.color ?? "slate" }}
+									sourceDocAction={{ docId: item.docId, keyword: item.keyword }}
+								/>
 							);
 						})}
 					</div>

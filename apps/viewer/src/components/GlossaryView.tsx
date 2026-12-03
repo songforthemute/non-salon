@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { countByCategory, deterministicShuffle, toggleSetItem } from "@/lib/collections";
 import type { CategoryMeta, GlossaryEntry, StudyDocument } from "@/types";
 
 interface GlossaryViewProps {
@@ -69,6 +70,7 @@ export function GlossaryView({
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
 	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
+	const categoryCounts = useMemo(() => countByCategory(entries), [entries]);
 
 	// When jumping to a specific term (from Cmd+K or an inline tooltip), clear active filters and scroll to it.
 	useEffect(() => {
@@ -98,15 +100,7 @@ export function GlossaryView({
 			);
 		});
 
-		if (shuffleSeed === 0) return list;
-		const copy = [...list];
-		let seed = shuffleSeed * 9301 + 49297;
-		for (let i = copy.length - 1; i > 0; i--) {
-			seed = (seed * 9301 + 49297) % 233280;
-			const j = seed % (i + 1);
-			[copy[i], copy[j]] = [copy[j], copy[i]];
-		}
-		return copy;
+		return deterministicShuffle(list, shuffleSeed);
 	}, [entries, selectedCategory, filterQuery, shuffleSeed]);
 
 	const indexBuckets = useMemo(() => {
@@ -137,12 +131,7 @@ export function GlossaryView({
 	};
 
 	const toggleSingleDefinition = (entryId: string) => {
-		setHiddenIds((prev) => {
-			const next = new Set(prev);
-			if (next.has(entryId)) next.delete(entryId);
-			else next.add(entryId);
-			return next;
-		});
+		setHiddenIds((prev) => toggleSetItem(prev, entryId));
 	};
 
 	return (
@@ -195,7 +184,7 @@ export function GlossaryView({
 							All ({entries.length})
 						</button>
 						{categories.map((cat) => {
-							const count = entries.filter((entry) => entry.category === cat.id).length;
+							const count = categoryCounts.get(cat.id) ?? 0;
 							if (count === 0) return null;
 							return (
 								<button

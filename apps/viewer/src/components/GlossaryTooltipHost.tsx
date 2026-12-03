@@ -83,15 +83,15 @@ export function GlossaryTooltipHost({
 		}, 180);
 	}, []);
 
-	// Sync aria-expanded and aria-describedby on the active glossary trigger button.
+	// Sync aria-expanded and aria-controls on the active glossary trigger button.
 	useEffect(() => {
 		const trigger = active?.trigger;
 		if (!trigger) return;
 		trigger.setAttribute("aria-expanded", "true");
-		trigger.setAttribute("aria-describedby", TOOLTIP_ID);
+		trigger.setAttribute("aria-controls", TOOLTIP_ID);
 		return () => {
 			trigger.setAttribute("aria-expanded", "false");
-			trigger.removeAttribute("aria-describedby");
+			trigger.removeAttribute("aria-controls");
 		};
 	}, [active?.trigger]);
 
@@ -252,7 +252,8 @@ export function GlossaryTooltipHost({
 		<div
 			ref={tooltipRef}
 			id={TOOLTIP_ID}
-			role="tooltip"
+			role="dialog"
+			aria-label={`${entry.term} 용어 설명`}
 			className={`glossary-tooltip placement-${coords.placement}`}
 			style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
 			onPointerEnter={clearTimers}
