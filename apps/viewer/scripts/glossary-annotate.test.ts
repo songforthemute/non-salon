@@ -59,21 +59,20 @@ describe("createGlossaryAnnotator", () => {
 		expect(result).toContain('data-glossary-id="closure" aria-expanded="false">클로저</button>');
 	});
 
-	it("skips code blocks, inline code, headings, links, and existing buttons", () => {
+	it("annotates inline code terms while skipping fenced code blocks, headings, links, and existing buttons", () => {
 		const annotate = createGlossaryAnnotator(SAMPLE_GLOSSARY);
 		const html = [
 			"<h2>SOP 개요</h2>",
-			'<p><code>SOP</code>와 <a href="/sop">SOP 링크</a>는 건드리지 않고, 본문 SOP만 표시.</p>',
-			"<pre><code>const mode = 'SOP';</code></pre>",
+			'<p><a href="/sop">SOP 링크</a>는 건드리지 않고, 인라인 <code>SOP</code>와 본문 클로저는 표시.</p>',
+			"<pre><code>const mode = 'SOP'; const c = 'Closure';</code></pre>",
 		].join("");
 		const result = annotate(html);
 
 		expect(result).toContain("<h2>SOP 개요</h2>");
-		expect(result).toContain("<code>SOP</code>");
 		expect(result).toContain('<a href="/sop">SOP 링크</a>');
-		expect(result).toContain("const mode = 'SOP';");
+		expect(result).toContain("const mode = 'SOP'; const c = 'Closure';");
 		expect(result).toContain(
-			'본문 <button type="button" class="glossary-ref" data-glossary-id="sop" aria-expanded="false">SOP</button>만 표시.',
+			'인라인 <code><button type="button" class="glossary-ref" data-glossary-id="sop" aria-expanded="false">SOP</button></code>와 본문 <button type="button" class="glossary-ref" data-glossary-id="closure" aria-expanded="false">클로저</button>는 표시.',
 		);
 	});
 });

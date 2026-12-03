@@ -65,10 +65,18 @@ export function FollowUpList({ followUps, docById, onOpenDocument }: FollowUpLis
 								</div>
 							)}
 
-							{hintOpen && item.hint && (
+							{hintOpen && (item.hintHtml || item.hint) && (
 								<div className="followup-hint">
 									<span className="followup-badge">원리 힌트</span>
-									<p>{item.hint}</p>
+									{item.hintHtml ? (
+										<div
+											className="markdown-body followup-hint-body"
+											// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown
+											dangerouslySetInnerHTML={{ __html: item.hintHtml }}
+										/>
+									) : (
+										<p>{item.hint}</p>
+									)}
 								</div>
 							)}
 

@@ -1,7 +1,6 @@
 import type { GlossaryEntry } from "../src/types.js";
 
 const SKIP_TAGS = new Set([
-	"code",
 	"pre",
 	"a",
 	"button",
