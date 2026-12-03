@@ -72,15 +72,23 @@ export function GlossaryView({
 	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
 	const categoryCounts = useMemo(() => countByCategory(entries), [entries]);
 
-	// When jumping to a specific term (from Cmd+K or an inline tooltip), clear active filters and scroll to it.
+	// When jumping to a specific term (from Cmd+K or an inline tooltip), clear active filters, reveal its definition, and scroll to it.
 	useEffect(() => {
 		if (!highlightedTermRequest) return;
+		const { termId } = highlightedTermRequest;
 		setSelectedCategory("all");
 		setFilterQuery("");
 		setShuffleSeed(0);
+		setHiddenIds((prev) => {
+			if (!prev.has(termId)) return prev;
+			const next = new Set(prev);
+			next.delete(termId);
+			return next;
+		});
 		const frame = window.requestAnimationFrame(() => {
-			const el = document.getElementById(`glossary-term-${highlightedTermRequest.termId}`);
-			el?.scrollIntoView({ behavior: "smooth", block: "center" });
+			const el = document.getElementById(`glossary-term-${termId}`);
+			const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			el?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "center" });
 		});
 		return () => window.cancelAnimationFrame(frame);
 	}, [highlightedTermRequest]);
@@ -209,9 +217,13 @@ export function GlossaryView({
 								type="button"
 								className="glossary-index-btn"
 								onClick={() => {
-									document
-										.getElementById(`glossary-term-${firstEntryId}`)
-										?.scrollIntoView({ behavior: "smooth", block: "start" });
+									const prefersReducedMotion = window.matchMedia(
+										"(prefers-reduced-motion: reduce)",
+									).matches;
+									document.getElementById(`glossary-term-${firstEntryId}`)?.scrollIntoView({
+										behavior: prefersReducedMotion ? "auto" : "smooth",
+										block: "start",
+									});
 								}}
 							>
 								{bucket}

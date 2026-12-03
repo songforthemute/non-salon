@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	BASE_MIN_SCALE,
+	type Camera,
+	clamp,
+	computeFitCamera,
+	computeFocusCamera,
+	computeZoomCamera,
+	MAX_SCALE,
+	type Point,
+} from "@/lib/camera";
 import { getConnectedNodeIds, ROOT_NODE_ID } from "@/lib/layout";
 import type { MapEdge, MapNode } from "@/types";
-
-type Point = { x: number; y: number };
-type Camera = { x: number; y: number; scale: number };
 
 interface MindmapCanvasProps {
 	nodes: MapNode[];
@@ -15,12 +22,15 @@ interface MindmapCanvasProps {
 	onClearSelection: () => void;
 }
 
-const MIN_SCALE = 0.35;
-const MAX_SCALE = 2.2;
 const DRAG_THRESHOLD_PX = 6;
 
-function clamp(value: number, min: number, max: number): number {
-	return Math.max(min, Math.min(max, value));
+function measureDrawerWidth(container: HTMLElement, drawerOpen: boolean): number {
+	if (!drawerOpen) return 0;
+	const rect = container.getBoundingClientRect();
+	return (
+		container.parentElement?.querySelector<HTMLElement>(".doc-drawer")?.getBoundingClientRect()
+			.width ?? Math.min(540, rect.width)
+	);
 }
 
 function buildEdgePath(source: MapNode, target: MapNode, kind: MapEdge["kind"]): string {
@@ -73,8 +83,12 @@ export function MindmapCanvas({
 	} | null>(null);
 	const cameraRef = useRef<Camera>(camera);
 	cameraRef.current = camera;
+	const minScaleRef = useRef(BASE_MIN_SCALE);
+	const hasUserInteractedRef = useRef(false);
 	const hasOpenDrawerRef = useRef(hasOpenDrawer);
 	hasOpenDrawerRef.current = hasOpenDrawer;
+	const selectedNodeIdRef = useRef(selectedNodeId);
+	selectedNodeIdRef.current = selectedNodeId;
 	const wasPinchingRef = useRef(false);
 	const suppressClickRef = useRef(false);
 
@@ -87,108 +101,92 @@ export function MindmapCanvas({
 	);
 
 	const fitToView = useCallback(
-		(animate = true) => {
+		(animate = true, respectDrawer = false) => {
 			const container = containerRef.current;
 			if (!container || nodes.length === 0) return;
 
 			const { width, height } = container.getBoundingClientRect();
-			if (width === 0 || height === 0) return;
+			const drawerWidth = respectDrawer
+				? measureDrawerWidth(container, hasOpenDrawerRef.current)
+				: 0;
+			const fit = computeFitCamera(nodes, { width, height }, drawerWidth);
+			if (!fit) return;
 
-			let minX = Number.POSITIVE_INFINITY;
-			let maxX = Number.NEGATIVE_INFINITY;
-			let minY = Number.POSITIVE_INFINITY;
-			let maxY = Number.NEGATIVE_INFINITY;
-			for (const node of nodes) {
-				minX = Math.min(minX, node.x - 110);
-				maxX = Math.max(maxX, node.x + 110);
-				minY = Math.min(minY, node.y - 45);
-				maxY = Math.max(maxY, node.y + 45);
-			}
-
-			const worldWidth = Math.max(300, maxX - minX);
-			const worldHeight = Math.max(300, maxY - minY);
-			const padding = 72;
-			const scale = clamp(
-				Math.min((width - padding * 2) / worldWidth, (height - padding * 2) / worldHeight),
-				MIN_SCALE,
-				1.05,
-			);
-			const centerX = (minX + maxX) / 2;
-			const centerY = (minY + maxY) / 2;
-
+			minScaleRef.current = fit.minScale;
 			setIsTransitioning(animate);
-			setCamera({
-				scale,
-				x: width / 2 - centerX * scale,
-				y: height / 2 - centerY * scale,
-			});
+			setCamera(fit.camera);
 		},
 		[nodes],
 	);
 
 	const focusNode = useCallback(
-		(nodeId: string, drawerOpen: boolean) => {
+		(nodeId: string, drawerOpen: boolean, animate = true) => {
 			const container = containerRef.current;
 			const node = nodeById.get(nodeId);
 			if (!container || !node) return;
 			const { width, height } = container.getBoundingClientRect();
-			if (width === 0 || height === 0) return;
+			const drawerWidth = measureDrawerWidth(container, drawerOpen);
+			const next = computeFocusCamera(
+				node,
+				cameraRef.current.scale,
+				{ width, height },
+				drawerWidth,
+				minScaleRef.current,
+			);
+			if (!next) return;
 
-			const targetScale =
-				node.kind === "root" ? 0.85 : clamp(Math.max(cameraRef.current.scale, 1), 0.9, 1.25);
-
-			// Center node within the unobscured canvas area beside `.doc-drawer` (min(540px, 100%)).
-			let visibleCenterX = width / 2;
-			if (drawerOpen) {
-				const measuredDrawerWidth =
-					container.parentElement
-						?.querySelector<HTMLElement>(".doc-drawer")
-						?.getBoundingClientRect().width ?? Math.min(540, width);
-				const unobscuredWidth = width - measuredDrawerWidth;
-				if (unobscuredWidth >= 140) {
-					visibleCenterX = unobscuredWidth / 2;
-				}
-			}
-
-			setIsTransitioning(true);
-			setCamera({
-				scale: targetScale,
-				x: visibleCenterX - node.x * targetScale,
-				y: height / 2 - node.y * targetScale,
-			});
+			setIsTransitioning(animate);
+			setCamera(next);
 		},
 		[nodeById],
 	);
 
-	// Initial fit on mount.
+	// Initial fit on mount and keep bounds/minScale synchronized across viewport resizes.
 	useEffect(() => {
 		fitToView(false);
-	}, [fitToView]);
+
+		const container = containerRef.current;
+		if (!container || typeof ResizeObserver === "undefined") return;
+
+		const observer = new ResizeObserver(() => {
+			const { width, height } = container.getBoundingClientRect();
+			const drawerWidth = measureDrawerWidth(container, hasOpenDrawerRef.current);
+			const fit = computeFitCamera(nodes, { width, height }, drawerWidth);
+			if (!fit) return;
+			minScaleRef.current = fit.minScale;
+
+			if (!hasUserInteractedRef.current) {
+				if (selectedNodeIdRef.current) {
+					focusNode(selectedNodeIdRef.current, hasOpenDrawerRef.current, false);
+				} else {
+					setIsTransitioning(false);
+					setCamera(fit.camera);
+				}
+			}
+		});
+		observer.observe(container);
+		return () => observer.disconnect();
+	}, [fitToView, focusNode, nodes]);
 
 	// Focus requested node when search/chip/click triggers focus.
 	useEffect(() => {
 		if (!focusRequest) return;
-		focusNode(focusRequest.nodeId, hasOpenDrawerRef.current);
+		hasUserInteractedRef.current = false;
+		focusNode(focusRequest.nodeId, hasOpenDrawerRef.current, true);
 	}, [focusRequest, focusNode]);
 
 	const zoomAt = useCallback((factor: number, clientPoint?: Point) => {
 		const container = containerRef.current;
 		if (!container) return;
 		const rect = container.getBoundingClientRect();
-		const px = clientPoint ? clientPoint.x - rect.left : rect.width / 2;
-		const py = clientPoint ? clientPoint.y - rect.top : rect.height / 2;
+		const anchor: Point = {
+			x: clientPoint ? clientPoint.x - rect.left : rect.width / 2,
+			y: clientPoint ? clientPoint.y - rect.top : rect.height / 2,
+		};
 
+		hasUserInteractedRef.current = true;
 		setIsTransitioning(!clientPoint);
-		setCamera((prev) => {
-			const nextScale = clamp(prev.scale * factor, MIN_SCALE, MAX_SCALE);
-			const worldX = (px - prev.x) / prev.scale;
-			const worldY = (py - prev.y) / prev.scale;
-			return {
-				scale: nextScale,
-				x: px - worldX * nextScale,
-				y: py - worldY * nextScale,
-			};
-		});
+		setCamera((prev) => computeZoomCamera(prev, factor, anchor, minScaleRef.current));
 	}, []);
 
 	// Non-passive wheel listener so trackpad pinch & wheel zoom smoothly without page scroll.
@@ -220,6 +218,7 @@ export function MindmapCanvas({
 
 		if (pointersRef.current.size === 2) {
 			wasPinchingRef.current = true;
+			hasUserInteractedRef.current = true;
 			const [p1, p2] = [...pointersRef.current.values()];
 			const rect = container.getBoundingClientRect();
 			const midX = (p1.x + p2.x) / 2 - rect.left;
@@ -260,7 +259,7 @@ export function MindmapCanvas({
 			const distance = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
 			const nextScale = clamp(
 				(pinchStartRef.current.scale * distance) / pinchStartRef.current.distance,
-				MIN_SCALE,
+				minScaleRef.current,
 				MAX_SCALE,
 			);
 			setCamera({
@@ -277,6 +276,7 @@ export function MindmapCanvas({
 		const dy = event.clientY - drag.start.y;
 		if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
 			drag.moved = true;
+			hasUserInteractedRef.current = true;
 			setIsDragging(true);
 			container.setPointerCapture(event.pointerId);
 		}
@@ -387,11 +387,12 @@ export function MindmapCanvas({
 									event.stopPropagation();
 									if (suppressClickRef.current) return;
 									if (node.kind === "root") {
-										fitToView(true);
+										hasUserInteractedRef.current = false;
+										fitToView(true, true);
 										return;
 									}
 									if (node.kind === "category") {
-										focusNode(node.id, hasOpenDrawer);
+										focusNode(node.id, hasOpenDrawerRef.current, true);
 										return;
 									}
 									onSelectNode(node);
@@ -428,12 +429,19 @@ export function MindmapCanvas({
 					<button type="button" onClick={() => zoomAt(1.25)} aria-label="Zoom in">
 						+
 					</button>
-					<button type="button" onClick={() => fitToView(true)} className="fit-btn">
+					<button
+						type="button"
+						onClick={() => {
+							hasUserInteractedRef.current = false;
+							fitToView(true, true);
+						}}
+						className="fit-btn"
+					>
 						Fit
 					</button>
 					<button
 						type="button"
-						onClick={() => focusNode(ROOT_NODE_ID, hasOpenDrawer)}
+						onClick={() => focusNode(ROOT_NODE_ID, hasOpenDrawerRef.current, true)}
 						className="fit-btn"
 					>
 						Center

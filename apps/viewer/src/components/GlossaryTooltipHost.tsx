@@ -95,16 +95,31 @@ export function GlossaryTooltipHost({
 		};
 	}, [active?.trigger]);
 
-	// Position the tooltip above or below the trigger, clamped inside the viewport.
+	// Position the tooltip above or below the trigger, clamped inside the viewport, or close if the trigger scrolled out of view.
 	const updatePosition = useCallback(() => {
 		const curr = activeRef.current;
 		const tooltip = tooltipRef.current;
 		if (!curr || !tooltip || !curr.trigger.isConnected) return;
 
 		const rect = curr.trigger.getBoundingClientRect();
-		const tipRect = tooltip.getBoundingClientRect();
 		const vw = window.innerWidth;
 		const vh = window.innerHeight;
+		const scrollParent = curr.trigger.closest<HTMLElement>(".drawer-scroll, .page-surface");
+		const bounds = scrollParent
+			? scrollParent.getBoundingClientRect()
+			: { top: 0, bottom: vh, left: 0, right: vw };
+
+		const isOutOfView =
+			rect.bottom <= Math.max(0, bounds.top) ||
+			rect.top >= Math.min(vh, bounds.bottom) ||
+			rect.right <= Math.max(0, bounds.left) ||
+			rect.left >= Math.min(vw, bounds.right);
+		if (isOutOfView) {
+			closeTooltip();
+			return;
+		}
+
+		const tipRect = tooltip.getBoundingClientRect();
 
 		const preferredLeft = rect.left + rect.width / 2 - tipRect.width / 2;
 		const left = Math.max(
@@ -121,7 +136,7 @@ export function GlossaryTooltipHost({
 		);
 
 		setCoords({ top, left, placement });
-	}, []);
+	}, [closeTooltip]);
 
 	useLayoutEffect(() => {
 		if (!active) return;

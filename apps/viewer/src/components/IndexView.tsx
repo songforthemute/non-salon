@@ -17,14 +17,31 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
 	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
-	const categoryCounts = useMemo(() => countByCategory(documents), [documents]);
+	const docCounts = useMemo(() => countByCategory(documents), [documents]);
+	const { questionCounts, totalQuestionCount } = useMemo(() => {
+		const counts = new Map<string, number>();
+		let total = 0;
+		for (const doc of documents) {
+			if (doc.questions.length === 0) continue;
+			counts.set(doc.category, (counts.get(doc.category) ?? 0) + doc.questions.length);
+			total += doc.questions.length;
+		}
+		return { questionCounts: counts, totalQuestionCount: total };
+	}, [documents]);
+
+	const activeCounts = mode === "qa" ? questionCounts : docCounts;
+	const activeTotal = mode === "qa" ? totalQuestionCount : documents.length;
+	const effectiveCategory =
+		selectedCategory !== "all" && (activeCounts.get(selectedCategory) ?? 0) > 0
+			? selectedCategory
+			: "all";
 
 	const filteredDocs = useMemo(
 		() =>
-			selectedCategory === "all"
+			effectiveCategory === "all"
 				? documents
-				: documents.filter((doc) => doc.category === selectedCategory),
-		[documents, selectedCategory],
+				: documents.filter((doc) => doc.category === effectiveCategory),
+		[documents, effectiveCategory],
 	);
 
 	const allQuestions = useMemo(() => {
@@ -79,6 +96,11 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 							>
 								랜덤 셔플
 							</button>
+							{shuffleSeed !== 0 && (
+								<button type="button" className="ghost-btn" onClick={() => setShuffleSeed(0)}>
+									원래 순서
+								</button>
+							)}
 							<button type="button" className="ghost-btn" onClick={toggleAllVisible}>
 								{allVisibleOpen ? "답변 모두 가리기" : "답변 모두 보기"}
 							</button>
@@ -90,21 +112,21 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 					<legend className="visually-hidden">카테고리 필터</legend>
 					<button
 						type="button"
-						className={`filter-pill ${selectedCategory === "all" ? "is-active" : ""}`}
-						aria-pressed={selectedCategory === "all"}
+						className={`filter-pill ${effectiveCategory === "all" ? "is-active" : ""}`}
+						aria-pressed={effectiveCategory === "all"}
 						onClick={() => setSelectedCategory("all")}
 					>
-						All ({documents.length})
+						All ({activeTotal})
 					</button>
 					{categories.map((cat) => {
-						const count = categoryCounts.get(cat.id) ?? 0;
+						const count = activeCounts.get(cat.id) ?? 0;
 						if (count === 0) return null;
 						return (
 							<button
 								key={cat.id}
 								type="button"
-								className={`filter-pill accent-${cat.color} ${selectedCategory === cat.id ? "is-active" : ""}`}
-								aria-pressed={selectedCategory === cat.id}
+								className={`filter-pill accent-${cat.color} ${effectiveCategory === cat.id ? "is-active" : ""}`}
+								aria-pressed={effectiveCategory === cat.id}
 								onClick={() => setSelectedCategory(cat.id)}
 							>
 								{cat.label} ({count})
@@ -114,49 +136,55 @@ export function IndexView({ mode, categories, documents, onOpenDocument }: Index
 				</fieldset>
 
 				{mode === "index" ? (
-					<div className="index-grid">
-						{filteredDocs.map((doc) => {
-							const cat = categoryById.get(doc.category);
-							return (
-								<article key={doc.id} className="index-card">
-									<div className="index-card-top">
-										<span className={`category-pill accent-${cat?.color ?? "slate"}`}>
-											{cat?.label ?? doc.category}
-										</span>
-										{doc.questions.length > 0 && (
-											<span className="index-qa-count">{doc.questions.length} Q&amp;A</span>
-										)}
-									</div>
-									<h2>
-										<button
-											type="button"
-											className="card-title-btn"
-											onClick={() => onOpenDocument(doc.id, "doc")}
-										>
-											{doc.keyword}
-										</button>
-									</h2>
-									{doc.summary && <p className="index-card-summary">{doc.summary}</p>}
-									<div className="index-card-footer">
-										<ul className="tag-list">
-											{doc.tags.slice(0, 4).map((tag) => (
-												<li key={tag}>#{tag}</li>
-											))}
-										</ul>
-										{doc.questions.length > 0 && (
+					filteredDocs.length === 0 ? (
+						<p className="glossary-empty">표시할 문서가 없습니다.</p>
+					) : (
+						<div className="index-grid">
+							{filteredDocs.map((doc) => {
+								const cat = categoryById.get(doc.category);
+								return (
+									<article key={doc.id} className="index-card">
+										<div className="index-card-top">
+											<span className={`category-pill accent-${cat?.color ?? "slate"}`}>
+												{cat?.label ?? doc.category}
+											</span>
+											{doc.questions.length > 0 && (
+												<span className="index-qa-count">{doc.questions.length} Q&amp;A</span>
+											)}
+										</div>
+										<h2>
 											<button
 												type="button"
-												className="inline-link-btn"
-												onClick={() => onOpenDocument(doc.id, "qa")}
+												className="card-title-btn"
+												onClick={() => onOpenDocument(doc.id, "doc")}
 											>
-												Q&amp;A 풀기 →
+												{doc.keyword}
 											</button>
-										)}
-									</div>
-								</article>
-							);
-						})}
-					</div>
+										</h2>
+										{doc.summary && <p className="index-card-summary">{doc.summary}</p>}
+										<div className="index-card-footer">
+											<ul className="tag-list">
+												{doc.tags.slice(0, 4).map((tag) => (
+													<li key={tag}>#{tag}</li>
+												))}
+											</ul>
+											{doc.questions.length > 0 && (
+												<button
+													type="button"
+													className="inline-link-btn"
+													onClick={() => onOpenDocument(doc.id, "qa")}
+												>
+													Q&amp;A 풀기 →
+												</button>
+											)}
+										</div>
+									</article>
+								);
+							})}
+						</div>
+					)
+				) : allQuestions.length === 0 ? (
+					<p className="glossary-empty">등록된 면접 Q&amp;A 질문이 없습니다.</p>
 				) : (
 					<div className="qa-deck">
 						{allQuestions.map((item, idx) => {

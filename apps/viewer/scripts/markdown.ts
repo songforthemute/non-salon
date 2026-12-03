@@ -115,10 +115,11 @@ export function renderMarkdownWithToc(markdown: string): { html: string; toc: To
 	renderer.heading = function (token) {
 		if (token.depth === 2 || token.depth === 3) {
 			const plain = stripHtml(this.parser.parseInline(token.tokens));
-			let id = slugify(plain) || `section-${toc.length + 1}`;
+			const baseId = slugify(plain) || `section-${toc.length + 1}`;
+			let id = baseId;
 			let suffix = 2;
 			while (usedIds.has(id)) {
-				id = `${id}-${suffix++}`;
+				id = `${baseId}-${suffix++}`;
 			}
 			usedIds.add(id);
 			toc.push({ id, level: token.depth, text: plain });

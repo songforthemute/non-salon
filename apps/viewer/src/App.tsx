@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DocumentDrawer, type DrawerTab } from "@/components/DocumentDrawer";
 import { GlossaryTooltipHost } from "@/components/GlossaryTooltipHost";
 import { GlossaryView } from "@/components/GlossaryView";
@@ -6,107 +6,140 @@ import { IndexView } from "@/components/IndexView";
 import { MindmapCanvas } from "@/components/MindmapCanvas";
 import { type AppViewMode, TopBar } from "@/components/TopBar";
 import rawBundle from "@/generated/content.json";
+import {
+	createRouteValidationContext,
+	normalizeRoute,
+	parseRouteFromSearch,
+	serializeRouteToSearch,
+	shouldFocusOnRouteChange,
+	type ViewerRoute,
+} from "@/lib/navigation";
 import type { MapNode, StudyBundle } from "@/types";
 
 const bundle = rawBundle as StudyBundle;
-
-function readStateFromUrl(): {
-	view: AppViewMode;
-	nodeId: string | null;
-	tab: DrawerTab;
-	termId: string | null;
-} {
-	const params = new URLSearchParams(window.location.search);
-	const rawView = params.get("view");
-	const view: AppViewMode =
-		rawView === "index" || rawView === "qa" || rawView === "glossary" ? rawView : "map";
-	const nodeId = view === "map" ? params.get("node") : null;
-	const tab: DrawerTab = view === "map" && params.get("tab") === "qa" ? "qa" : "doc";
-	const termId = view === "glossary" ? params.get("term") : null;
-	return { view, nodeId, tab, termId };
-}
-
-function writeStateToUrl(
-	view: AppViewMode,
-	nodeId: string | null,
-	tab: DrawerTab,
-	termId: string | null = null,
-) {
-	const params = new URLSearchParams();
-	if (view !== "map") params.set("view", view);
-	if (view === "map" && nodeId) {
-		params.set("node", nodeId);
-		if (tab === "qa") params.set("tab", "qa");
-	}
-	if (view === "glossary" && termId) {
-		params.set("term", termId);
-	}
-	const query = params.toString();
-	const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
-	if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-		window.history.pushState(null, "", nextUrl);
-	}
-}
+const glossary = bundle.glossary ?? [];
 
 export function App() {
-	const initial = useMemo(() => readStateFromUrl(), []);
-	const [viewMode, setViewMode] = useState<AppViewMode>(initial.view);
-	const [selectedDocId, setSelectedDocId] = useState<string | null>(initial.nodeId);
-	const [drawerTab, setDrawerTab] = useState<DrawerTab>(initial.tab);
-	const [highlightedTermRequest, setHighlightedTermRequest] = useState<{
-		termId: string;
-		nonce: number;
-	} | null>(initial.termId ? { termId: initial.termId, nonce: 1 } : null);
-	const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(
-		initial.nodeId ? { nodeId: initial.nodeId, nonce: 1 } : null,
-	);
-
-	const docById = useMemo(() => new Map(bundle.documents.map((doc) => [doc.id, doc])), []);
+	const routeCtx = useMemo(() => createRouteValidationContext(bundle.documents, glossary), []);
 	const categoryById = useMemo(() => new Map(bundle.categories.map((cat) => [cat.id, cat])), []);
 	const resumeDoc = useMemo(
 		() => bundle.documents.find((doc) => doc.type === "resume") ?? null,
 		[],
 	);
 
+	const initialRoute = useMemo(
+		() => parseRouteFromSearch(window.location.search, routeCtx),
+		[routeCtx],
+	);
+	const [route, setRoute] = useState<ViewerRoute>(initialRoute);
+	const routeRef = useRef<ViewerRoute>(route);
+	routeRef.current = route;
+
+	const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(
+		initialRoute.nodeId ? { nodeId: initialRoute.nodeId, nonce: 1 } : null,
+	);
+	const [highlightedTermRequest, setHighlightedTermRequest] = useState<{
+		termId: string;
+		nonce: number;
+	} | null>(initialRoute.termId ? { termId: initialRoute.termId, nonce: 1 } : null);
+
+	const syncUrl = useCallback(
+		(next: ViewerRoute, replace = false) => {
+			const nextSearch = serializeRouteToSearch(next, routeCtx);
+			const nextUrl = `${window.location.pathname}${nextSearch}`;
+			if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+				if (replace) window.history.replaceState(null, "", nextUrl);
+				else window.history.pushState(null, "", nextUrl);
+			}
+		},
+		[routeCtx],
+	);
+
+	// Sanitize invalid query params on initial load without adding a history entry.
 	useEffect(() => {
-		const onPopState = () => {
-			const state = readStateFromUrl();
-			setViewMode(state.view);
-			setSelectedDocId(state.nodeId);
-			setDrawerTab(state.tab);
-			setHighlightedTermRequest((prev) =>
-				state.termId ? { termId: state.termId, nonce: (prev?.nonce ?? 0) + 1 } : null,
-			);
-			if (state.nodeId) {
-				setFocusRequest((prev) => ({
-					nodeId: state.nodeId as string,
-					nonce: (prev?.nonce ?? 0) + 1,
-				}));
+		syncUrl(initialRoute, true);
+	}, [initialRoute, syncUrl]);
+
+	const navigate = useCallback(
+		(
+			rawNext: Partial<ViewerRoute>,
+			options: { forceFocus?: boolean; forceTermJump?: boolean } = {},
+		) => {
+			const prev = routeRef.current;
+			const next = normalizeRoute(rawNext, routeCtx);
+			setRoute(next);
+			syncUrl(next);
+
+			if (next.view === "map" && next.nodeId) {
+				if (options.forceFocus || shouldFocusOnRouteChange(prev, next)) {
+					setFocusRequest((curr) => ({
+						nodeId: next.nodeId as string,
+						nonce: (curr?.nonce ?? 0) + 1,
+					}));
+				}
 			} else {
 				setFocusRequest(null);
+			}
+
+			if (next.view === "glossary" && next.termId) {
+				if (options.forceTermJump || prev.view !== "glossary" || prev.termId !== next.termId) {
+					setHighlightedTermRequest((curr) => ({
+						termId: next.termId as string,
+						nonce: (curr?.nonce ?? 0) + 1,
+					}));
+				}
+			} else {
+				setHighlightedTermRequest(null);
+			}
+		},
+		[routeCtx, syncUrl],
+	);
+
+	useEffect(() => {
+		const onPopState = () => {
+			const prev = routeRef.current;
+			const next = parseRouteFromSearch(window.location.search, routeCtx);
+			setRoute(next);
+
+			if (next.view === "map" && next.nodeId) {
+				if (shouldFocusOnRouteChange(prev, next)) {
+					setFocusRequest((curr) => ({
+						nodeId: next.nodeId as string,
+						nonce: (curr?.nonce ?? 0) + 1,
+					}));
+				}
+			} else {
+				setFocusRequest(null);
+			}
+
+			if (next.view === "glossary" && next.termId) {
+				setHighlightedTermRequest((curr) => ({
+					termId: next.termId as string,
+					nonce: (curr?.nonce ?? 0) + 1,
+				}));
+			} else {
+				setHighlightedTermRequest(null);
 			}
 		};
 		window.addEventListener("popstate", onPopState);
 		return () => window.removeEventListener("popstate", onPopState);
-	}, []);
+	}, [routeCtx]);
 
-	const openDocument = useCallback((docId: string, tab: DrawerTab = "doc") => {
-		setViewMode("map");
-		setSelectedDocId(docId);
-		setDrawerTab(tab);
-		setHighlightedTermRequest(null);
-		setFocusRequest((prev) => ({ nodeId: docId, nonce: (prev?.nonce ?? 0) + 1 }));
-		writeStateToUrl("map", docId, tab);
-	}, []);
+	const openDocument = useCallback(
+		(docId: string, tab: DrawerTab = "doc") => {
+			if (!routeCtx.docById.has(docId)) return;
+			navigate({ view: "map", nodeId: docId, tab }, { forceFocus: true });
+		},
+		[navigate, routeCtx],
+	);
 
-	const openGlossaryTerm = useCallback((termId: string) => {
-		setViewMode("glossary");
-		setSelectedDocId(null);
-		setDrawerTab("doc");
-		setFocusRequest(null);
-		setHighlightedTermRequest((prev) => ({ termId, nonce: (prev?.nonce ?? 0) + 1 }));
-		writeStateToUrl("glossary", null, "doc", termId);
-	}, []);
+	const openGlossaryTerm = useCallback(
+		(termId: string) => {
+			if (!routeCtx.glossaryIds.has(termId)) return;
+			navigate({ view: "glossary", termId }, { forceTermJump: true });
+		},
+		[navigate, routeCtx],
+	);
 
 	const handleSelectMapNode = useCallback(
 		(node: MapNode) => {
@@ -117,36 +150,29 @@ export function App() {
 	);
 
 	const handleCloseDrawer = useCallback(() => {
-		setSelectedDocId(null);
-		setDrawerTab("doc");
-		setFocusRequest(null);
-		writeStateToUrl(viewMode, null, "doc");
-	}, [viewMode]);
+		navigate({ view: routeRef.current.view, nodeId: null, tab: "doc" });
+	}, [navigate]);
 
-	const handleChangeView = useCallback((nextView: AppViewMode) => {
-		setViewMode(nextView);
-		setSelectedDocId(null);
-		setDrawerTab("doc");
-		setFocusRequest(null);
-		setHighlightedTermRequest(null);
-		writeStateToUrl(nextView, null, "doc");
-	}, []);
+	const handleChangeView = useCallback(
+		(nextView: AppViewMode) => {
+			navigate({ view: nextView, nodeId: null, tab: "doc", termId: null });
+		},
+		[navigate],
+	);
 
 	const handleChangeTab = useCallback(
 		(nextTab: DrawerTab) => {
-			setDrawerTab(nextTab);
-			writeStateToUrl(viewMode, selectedDocId, nextTab);
+			navigate({ view: routeRef.current.view, nodeId: routeRef.current.nodeId, tab: nextTab });
 		},
-		[viewMode, selectedDocId],
+		[navigate],
 	);
 
-	const activeDoc = selectedDocId ? (docById.get(selectedDocId) ?? null) : null;
-	const glossary = bundle.glossary ?? [];
+	const activeDoc = route.nodeId ? (routeCtx.docById.get(route.nodeId) ?? null) : null;
 
 	return (
 		<div className="app-shell">
 			<TopBar
-				viewMode={viewMode}
+				viewMode={route.view}
 				documents={bundle.documents}
 				glossary={glossary}
 				resumeDocId={resumeDoc?.id ?? null}
@@ -159,12 +185,12 @@ export function App() {
 			/>
 
 			<main className="app-main">
-				{viewMode === "map" ? (
+				{route.view === "map" ? (
 					<div className="map-stage">
 						<MindmapCanvas
 							nodes={bundle.nodes}
 							edges={bundle.edges}
-							selectedNodeId={selectedDocId}
+							selectedNodeId={route.nodeId}
 							focusRequest={focusRequest}
 							hasOpenDrawer={Boolean(activeDoc)}
 							onSelectNode={handleSelectMapNode}
@@ -176,14 +202,14 @@ export function App() {
 								document={activeDoc}
 								category={categoryById.get(activeDoc.category)}
 								allDocuments={bundle.documents}
-								activeTab={drawerTab}
+								activeTab={route.tab}
 								onChangeTab={handleChangeTab}
 								onNavigateToDoc={(id) => openDocument(id, "doc")}
 								onClose={handleCloseDrawer}
 							/>
 						)}
 					</div>
-				) : viewMode === "glossary" ? (
+				) : route.view === "glossary" ? (
 					<GlossaryView
 						entries={glossary}
 						categories={bundle.categories}
@@ -193,7 +219,7 @@ export function App() {
 					/>
 				) : (
 					<IndexView
-						mode={viewMode}
+						mode={route.view}
 						categories={bundle.categories}
 						documents={bundle.documents}
 						onOpenDocument={openDocument}
@@ -205,7 +231,7 @@ export function App() {
 				glossary={glossary}
 				categories={bundle.categories}
 				documents={bundle.documents}
-				resetKey={`${viewMode}:${selectedDocId ?? ""}:${drawerTab}`}
+				resetKey={`${route.view}:${route.nodeId ?? ""}:${route.tab}`}
 				onOpenGlossaryTerm={openGlossaryTerm}
 				onOpenDocument={openDocument}
 			/>

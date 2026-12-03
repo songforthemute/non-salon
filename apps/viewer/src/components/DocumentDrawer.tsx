@@ -153,10 +153,16 @@ export function DocumentDrawer({
 												href={`#${heading.id}`}
 												onClick={(event) => {
 													event.preventDefault();
+													const prefersReducedMotion = window.matchMedia(
+														"(prefers-reduced-motion: reduce)",
+													).matches;
 													const target = bodyRef.current?.querySelector(
 														`[id="${CSS.escape(heading.id)}"]`,
 													);
-													target?.scrollIntoView({ behavior: "smooth", block: "start" });
+													target?.scrollIntoView({
+														behavior: prefersReducedMotion ? "auto" : "smooth",
+														block: "start",
+													});
 												}}
 											>
 												{heading.text}

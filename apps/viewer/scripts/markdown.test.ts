@@ -50,4 +50,11 @@ describe("viewer markdown renderer", () => {
 		expect(html).toContain('<h2 id="1-핵심core의-이해">1. <strong>핵심(Core)</strong>의 이해</h2>');
 		expect(html).toContain("2 ** 3 ** 4");
 	});
+
+	it("assigns sequential suffixes when three or more headings share the same text", () => {
+		const input = ["## 개요", "", "## 개요", "", "## 개요"].join("\n");
+		const { toc } = renderMarkdownWithToc(input);
+
+		expect(toc.map((heading) => heading.id)).toEqual(["개요", "개요-2", "개요-3"]);
+	});
 });
