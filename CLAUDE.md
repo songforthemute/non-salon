@@ -32,7 +32,7 @@ apps/blog/                      # @non-salon/blog (Astro 블로그)
 └── package.json
 apps/viewer/                    # @non-salon/viewer (React + Vite 마인드맵 뷰어)
 ├── fixtures/studies/           # CI/오프라인용 샘플 마인드맵 문서
-├── public/_redirects           # Cloudflare Pages SPA fallback
+├── public/_headers             # Cloudflare Workers 정적 에셋 응답 헤더 (noindex)
 ├── scripts/build-content.ts    # Markdown + map.yaml → src/generated/content.json 컴파일러
 ├── src/                        # MindmapCanvas, DocumentDrawer, IndexView, TopBar, layout/search/theme
 ├── .env.example                # studies 소스 환경 변수 템플릿
@@ -40,6 +40,7 @@ apps/viewer/                    # @non-salon/viewer (React + Vite 마인드맵 �
 ├── tsconfig.json
 ├── vite.config.ts
 ├── vitest.config.ts
+├── wrangler.jsonc              # Cloudflare Workers Static Assets 설정 (SPA fallback)
 └── package.json
 docs/                           # PRD 및 설계/계획 문서 (studies-schema.md 포함)
 biome.json                      # 워크스페이스 공통 Biome 설정

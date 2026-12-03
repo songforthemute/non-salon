@@ -34,7 +34,7 @@ non-salon/
 │   │   └── package.json
 │   └── viewer/                 # @non-salon/viewer — React 마인드맵·면접 Q&A·이력서 탐색 앱
 │       ├── fixtures/studies/   # 오프라인/CI용 샘플 스터디 콘텐츠
-│       ├── public/             # Cloudflare Pages SPA fallback (_redirects)
+│       ├── public/             # Cloudflare Workers 정적 에셋 헤더 (_headers)
 │       ├── scripts/            # studies 저장소/로컬 Markdown → content.json 컴파일러
 │       ├── src/                # 마인드맵 캔버스, 문서/Q&A 드로어, 인덱스/덱, 검색
 │       ├── .env.example
@@ -42,6 +42,7 @@ non-salon/
 │       ├── tsconfig.json
 │       ├── vite.config.ts
 │       ├── vitest.config.ts
+│       ├── wrangler.jsonc      # Cloudflare Workers Static Assets 설정 (SPA fallback)
 │       └── package.json
 ├── docs/                       # PRD 및 설계/계획 문서
 ├── biome.json                  # 워크스페이스 공통 Biome 설정
