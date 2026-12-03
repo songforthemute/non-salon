@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
-import { computeMindmapLayout } from "../src/lib/layout.js";
+import { computeMindmapLayout, normalizeCategories } from "../src/lib/layout.js";
 import type {
 	AccentColor,
 	CategoryMeta,
@@ -364,10 +364,11 @@ export async function compileStudiesDirectory(
 		});
 	}
 
+	const normalizedCategories = normalizeCategories(categories, documents, glossary);
 	const { nodes, edges } = computeMindmapLayout({
 		rootTitle,
 		rootSubtitle,
-		categories,
+		categories: normalizedCategories,
 		documents,
 	});
 
@@ -376,7 +377,7 @@ export async function compileStudiesDirectory(
 		source,
 		rootTitle,
 		rootSubtitle,
-		categories,
+		categories: normalizedCategories,
 		documents,
 		glossary,
 		nodes,

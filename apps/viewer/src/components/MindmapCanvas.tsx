@@ -132,11 +132,24 @@ export function MindmapCanvas({
 
 			const targetScale =
 				node.kind === "root" ? 0.85 : clamp(Math.max(cameraRef.current.scale, 1), 0.9, 1.25);
-			const drawerOffset = drawerOpen && width >= 960 ? 240 : 0;
+
+			// Center node within the unobscured canvas area beside `.doc-drawer` (min(540px, 100%)).
+			let visibleCenterX = width / 2;
+			if (drawerOpen) {
+				const measuredDrawerWidth =
+					container.parentElement
+						?.querySelector<HTMLElement>(".doc-drawer")
+						?.getBoundingClientRect().width ?? Math.min(540, width);
+				const unobscuredWidth = width - measuredDrawerWidth;
+				if (unobscuredWidth >= 140) {
+					visibleCenterX = unobscuredWidth / 2;
+				}
+			}
+
 			setIsTransitioning(true);
 			setCamera({
 				scale: targetScale,
-				x: (width - drawerOffset) / 2 - node.x * targetScale,
+				x: visibleCenterX - node.x * targetScale,
 				y: height / 2 - node.y * targetScale,
 			});
 		},

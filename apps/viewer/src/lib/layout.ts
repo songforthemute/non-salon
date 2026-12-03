@@ -1,4 +1,11 @@
-import type { AccentColor, CategoryMeta, MapEdge, MapNode, StudyDocument } from "@/types";
+import type {
+	AccentColor,
+	CategoryMeta,
+	GlossaryEntry,
+	MapEdge,
+	MapNode,
+	StudyDocument,
+} from "@/types";
 
 export const ROOT_NODE_ID = "__root__";
 const CATEGORY_RADIUS = 300;
@@ -60,6 +67,40 @@ function buildCategoryTrees(docs: StudyDocument[], categoryId: string): TreeItem
 	return roots;
 }
 
+export function normalizeCategories(
+	declaredCategories: CategoryMeta[],
+	documents: StudyDocument[],
+	glossary: GlossaryEntry[] = [],
+): CategoryMeta[] {
+	const categoryMap = new Map<string, CategoryMeta>();
+	for (const cat of declaredCategories) {
+		categoryMap.set(cat.id, cat);
+	}
+
+	let nextOrder = declaredCategories.length + 1;
+	const ensureCategory = (categoryId: string) => {
+		if (!categoryMap.has(categoryId)) {
+			categoryMap.set(categoryId, {
+				id: categoryId,
+				label: categoryId.charAt(0).toUpperCase() + categoryId.slice(1),
+				color: DEFAULT_COLORS[(nextOrder - 1) % DEFAULT_COLORS.length],
+				order: nextOrder++,
+			});
+		}
+	};
+
+	for (const doc of documents) {
+		ensureCategory(doc.category);
+	}
+	for (const entry of glossary) {
+		ensureCategory(entry.category);
+	}
+
+	return [...categoryMap.values()].sort(
+		(a, b) => a.order - b.order || a.label.localeCompare(b.label),
+	);
+}
+
 export function computeMindmapLayout(input: {
 	rootTitle: string;
 	rootSubtitle: string;
@@ -67,27 +108,11 @@ export function computeMindmapLayout(input: {
 	documents: StudyDocument[];
 }): { nodes: MapNode[]; edges: MapEdge[] } {
 	const { rootTitle, rootSubtitle, documents } = input;
-	const categoryMap = new Map<string, CategoryMeta>();
-	for (const cat of input.categories) {
-		categoryMap.set(cat.id, cat);
-	}
+	const normalizedCategories = normalizeCategories(input.categories, documents);
 
-	// Ensure every document's category exists even if map.yaml didn't declare it.
-	let nextOrder = input.categories.length + 1;
-	for (const doc of documents) {
-		if (!categoryMap.has(doc.category)) {
-			categoryMap.set(doc.category, {
-				id: doc.category,
-				label: doc.category.charAt(0).toUpperCase() + doc.category.slice(1),
-				color: DEFAULT_COLORS[(nextOrder - 1) % DEFAULT_COLORS.length],
-				order: nextOrder++,
-			});
-		}
-	}
-
-	const orderedCategories = [...categoryMap.values()]
-		.filter((cat) => documents.some((doc) => doc.category === cat.id))
-		.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+	const orderedCategories = normalizedCategories.filter((cat) =>
+		documents.some((doc) => doc.category === cat.id),
+	);
 
 	const nodes: MapNode[] = [
 		{

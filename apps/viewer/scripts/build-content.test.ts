@@ -1,3 +1,5 @@
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileStudiesDirectory } from "./build-content.js";
@@ -61,6 +63,32 @@ describe("compileStudiesDirectory", () => {
 		}
 		for (const entry of bundle.glossary) {
 			expect(entry.definitionHtml).not.toContain("**");
+		}
+	});
+
+	it("includes inferred categories in bundle.categories when map.yaml is absent", async () => {
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "viewer-no-map-"));
+		try {
+			await fs.mkdir(path.join(tempDir, "algorithms"), { recursive: true });
+			await fs.writeFile(
+				path.join(tempDir, "algorithms/binary-search.md"),
+				"---\ntitle: Binary Search\n---\n\nO(log N) search.\n",
+			);
+			await fs.writeFile(
+				path.join(tempDir, "glossary.yaml"),
+				"terms:\n  - term: BFS\n    category: graphs\n    definition: Breadth-first search.\n",
+			);
+
+			const bundle = await compileStudiesDirectory(tempDir, "local");
+			const categoryIds = bundle.categories.map((cat) => cat.id);
+
+			expect(categoryIds).toContain("algorithms");
+			expect(categoryIds).toContain("graphs");
+			expect(bundle.nodes.some((n) => n.kind === "category" && n.categoryId === "algorithms")).toBe(
+				true,
+			);
+		} finally {
+			await fs.rm(tempDir, { recursive: true, force: true });
 		}
 	});
 });
