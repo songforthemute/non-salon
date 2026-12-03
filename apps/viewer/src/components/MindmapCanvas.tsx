@@ -73,6 +73,10 @@ export function MindmapCanvas({
 	} | null>(null);
 	const cameraRef = useRef<Camera>(camera);
 	cameraRef.current = camera;
+	const hasOpenDrawerRef = useRef(hasOpenDrawer);
+	hasOpenDrawerRef.current = hasOpenDrawer;
+	const wasPinchingRef = useRef(false);
+	const suppressClickRef = useRef(false);
 
 	const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
@@ -164,8 +168,8 @@ export function MindmapCanvas({
 	// Focus requested node when search/chip/click triggers focus.
 	useEffect(() => {
 		if (!focusRequest) return;
-		focusNode(focusRequest.nodeId, hasOpenDrawer);
-	}, [focusRequest, focusNode, hasOpenDrawer]);
+		focusNode(focusRequest.nodeId, hasOpenDrawerRef.current);
+	}, [focusRequest, focusNode]);
 
 	const zoomAt = useCallback((factor: number, clientPoint?: Point) => {
 		const container = containerRef.current;
@@ -215,6 +219,7 @@ export function MindmapCanvas({
 		pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
 		if (pointersRef.current.size === 2) {
+			wasPinchingRef.current = true;
 			const [p1, p2] = [...pointersRef.current.values()];
 			const rect = container.getBoundingClientRect();
 			const midX = (p1.x + p2.x) / 2 - rect.left;
@@ -284,13 +289,24 @@ export function MindmapCanvas({
 		}
 	};
 
-	const endPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+	const endPointer = (event: React.PointerEvent<HTMLDivElement>, isCancel = false) => {
 		const drag = dragStartRef.current;
 		const wasDrag = drag?.pointerId === event.pointerId && drag.moved;
+		const wasPinching = wasPinchingRef.current;
+
+		if (wasDrag) {
+			suppressClickRef.current = true;
+			window.requestAnimationFrame(() => {
+				suppressClickRef.current = false;
+			});
+		}
 
 		pointersRef.current.delete(event.pointerId);
 		if (pointersRef.current.size < 2) {
 			pinchStartRef.current = null;
+		}
+		if (pointersRef.current.size === 0) {
+			wasPinchingRef.current = false;
 		}
 		if (drag?.pointerId === event.pointerId) {
 			dragStartRef.current = null;
@@ -300,7 +316,7 @@ export function MindmapCanvas({
 			containerRef.current.releasePointerCapture(event.pointerId);
 		}
 
-		if (!wasDrag && event.target === containerRef.current) {
+		if (!isCancel && !wasDrag && !wasPinching && event.target === containerRef.current) {
 			onClearSelection();
 		}
 	};
@@ -317,8 +333,8 @@ export function MindmapCanvas({
 			}}
 			onPointerDown={handlePointerDown}
 			onPointerMove={handlePointerMove}
-			onPointerUp={endPointer}
-			onPointerCancel={endPointer}
+			onPointerUp={(event) => endPointer(event, false)}
+			onPointerCancel={(event) => endPointer(event, true)}
 		>
 			<div
 				className={`mindmap-world ${isTransitioning ? "is-transitioning" : ""}`}
@@ -369,6 +385,7 @@ export function MindmapCanvas({
 								onBlur={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
 								onClick={(event) => {
 									event.stopPropagation();
+									if (suppressClickRef.current) return;
 									if (node.kind === "root") {
 										fitToView(true);
 										return;

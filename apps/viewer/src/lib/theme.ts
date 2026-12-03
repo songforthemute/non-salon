@@ -7,12 +7,21 @@ function getSystemScheme(): ResolvedScheme {
 }
 
 function getStoredScheme(): ResolvedScheme | null {
-	const value = localStorage.getItem(STORAGE_KEY);
+	try {
+		const value = localStorage.getItem(STORAGE_KEY);
+		return value === "light" || value === "dark" ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+function getMetaScheme(): ResolvedScheme | null {
+	const value = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content;
 	return value === "light" || value === "dark" ? value : null;
 }
 
 export function getEffectiveScheme(): ResolvedScheme {
-	return getStoredScheme() ?? getSystemScheme();
+	return getStoredScheme() ?? getMetaScheme() ?? getSystemScheme();
 }
 
 export function toggleColorScheme(): ResolvedScheme {
@@ -22,10 +31,18 @@ export function toggleColorScheme(): ResolvedScheme {
 	const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
 
 	if (target === system) {
-		localStorage.removeItem(STORAGE_KEY);
+		try {
+			localStorage.removeItem(STORAGE_KEY);
+		} catch {
+			// Ignore storage errors in restricted browsing contexts.
+		}
 		if (meta) meta.content = "light dark";
 	} else {
-		localStorage.setItem(STORAGE_KEY, target);
+		try {
+			localStorage.setItem(STORAGE_KEY, target);
+		} catch {
+			// Ignore storage errors in restricted browsing contexts.
+		}
 		if (meta) meta.content = target;
 	}
 

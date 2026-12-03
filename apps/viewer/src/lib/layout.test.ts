@@ -71,4 +71,31 @@ describe("computeMindmapLayout", () => {
 		expect(nodes.some((n) => n.id === "a")).toBe(true);
 		expect(nodes.some((n) => n.id === "b")).toBe(true);
 	});
+
+	it("keeps child radii beyond expanded parent radii when a category has many siblings", () => {
+		const documents: StudyDocument[] = [];
+		for (let i = 0; i < 40; i++) {
+			documents.push(makeDoc({ id: `parent-${i}`, category: "cs" }));
+			documents.push(makeDoc({ id: `child-${i}`, category: "cs", parent: `parent-${i}` }));
+		}
+
+		const { nodes } = computeMindmapLayout({
+			rootTitle: "Studies",
+			rootSubtitle: "",
+			categories: [{ id: "cs", label: "CS", color: "sky", order: 1 }],
+			documents,
+		});
+
+		const byId = new Map(nodes.map((node) => [node.id, node]));
+		for (let i = 0; i < 40; i++) {
+			const parent = byId.get(`parent-${i}`);
+			const child = byId.get(`child-${i}`);
+			expect(parent).toBeDefined();
+			expect(child).toBeDefined();
+			if (!parent || !child) continue;
+			const parentRadius = Math.hypot(parent.x, parent.y);
+			const childRadius = Math.hypot(child.x, child.y);
+			expect(childRadius - parentRadius).toBeGreaterThanOrEqual(270);
+		}
+	});
 });

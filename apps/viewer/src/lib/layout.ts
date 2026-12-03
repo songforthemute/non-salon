@@ -143,6 +143,12 @@ export function computeMindmapLayout(input: {
 
 	const totalWeight = treesByCategory.reduce((acc, item) => acc + item.weight, 0) || 1;
 	const docIdSet = new Set(documents.map((doc) => doc.id));
+	const categoryRadius = Math.max(
+		CATEGORY_RADIUS,
+		orderedCategories.length > 1
+			? (orderedCategories.length * MIN_ARC_SPACING) / (Math.PI * 2)
+			: CATEGORY_RADIUS,
+	);
 
 	// Start near top-right (-90deg offset) so categories distribute visually cleanly.
 	let currentAngle = -Math.PI / 2;
@@ -159,8 +165,8 @@ export function computeMindmapLayout(input: {
 			label: cat.label,
 			categoryId: cat.id,
 			color: cat.color,
-			x: Math.round(Math.cos(midAngle) * CATEGORY_RADIUS),
-			y: Math.round(Math.sin(midAngle) * CATEGORY_RADIUS),
+			x: Math.round(Math.cos(midAngle) * categoryRadius),
+			y: Math.round(Math.sin(midAngle) * categoryRadius),
 			depth: 1,
 			docId: null,
 			questionCount: docsInCat.reduce((acc, doc) => acc + doc.questions.length, 0),
@@ -178,14 +184,15 @@ export function computeMindmapLayout(input: {
 			items: TreeItem[],
 			parentNodeId: string,
 			depth: number,
+			parentRadius: number,
 			startAngle: number,
 			endAngle: number,
 		) => {
 			const span = endAngle - startAngle;
 			const subWeight = items.reduce((acc, item) => acc + item.leafWeight, 0) || 1;
-			const baseRadius = CATEGORY_RADIUS + (depth - 1) * BASE_LEVEL_STEP;
-			const neededArc = items.length * MIN_ARC_SPACING;
-			const radius = Math.max(baseRadius, span > 0.05 ? neededArc / span : baseRadius);
+			const baseRadius = parentRadius + BASE_LEVEL_STEP;
+			const neededArc = items.length > 1 ? items.length * MIN_ARC_SPACING : 0;
+			const radius = Math.max(baseRadius, neededArc > 0 ? neededArc / Math.max(span, 0.05) : 0);
 
 			let cursor = startAngle;
 			for (const item of items) {
@@ -213,7 +220,7 @@ export function computeMindmapLayout(input: {
 					kind: "tree",
 				});
 				if (item.children.length > 0) {
-					placeSubtree(item.children, item.doc.id, depth + 1, cursor, cursor + itemSpan);
+					placeSubtree(item.children, item.doc.id, depth + 1, radius, cursor, cursor + itemSpan);
 				}
 				cursor += itemSpan;
 			}
@@ -225,6 +232,7 @@ export function computeMindmapLayout(input: {
 			trees,
 			categoryNodeId,
 			2,
+			categoryRadius,
 			currentAngle + padding,
 			currentAngle + sectorSpan - padding,
 		);

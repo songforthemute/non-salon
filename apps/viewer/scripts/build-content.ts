@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
-import { computeMindmapLayout, normalizeCategories } from "../src/lib/layout.js";
+import { computeMindmapLayout, normalizeCategories, ROOT_NODE_ID } from "../src/lib/layout.js";
 import type {
 	AccentColor,
 	CategoryMeta,
@@ -158,29 +158,50 @@ async function readMapConfig(sourceDir: string): Promise<{
 	categories: CategoryMeta[];
 }> {
 	const mapPath = path.join(sourceDir, "map.yaml");
+	let raw: string;
 	try {
-		const raw = await fs.readFile(mapPath, "utf-8");
-		const parsed = matter(`---\n${raw}\n---\n`).data as RawMapYaml;
-		const categories: CategoryMeta[] = Object.entries(parsed.categories ?? {}).map(
-			([id, meta], index) => ({
-				id,
-				label: meta.label || id,
-				color: VALID_COLORS.has(meta.color as AccentColor) ? (meta.color as AccentColor) : "slate",
-				order: typeof meta.order === "number" ? meta.order : index + 1,
-			}),
-		);
-		return {
-			rootTitle: parsed.title || "non.salon / studies",
-			rootSubtitle: parsed.subtitle || "Frontend Interview & CS Map",
-			categories,
-		};
-	} catch {
-		return {
-			rootTitle: "non.salon / studies",
-			rootSubtitle: "Frontend Interview & CS Map",
-			categories: [],
-		};
+		raw = await fs.readFile(mapPath, "utf-8");
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+			return {
+				rootTitle: "non.salon / studies",
+				rootSubtitle: "Frontend Interview & CS Map",
+				categories: [],
+			};
+		}
+		throw err;
 	}
+
+	let parsed: RawMapYaml;
+	try {
+		parsed = (matter(`---\n${raw}\n---\n`).data ?? {}) as RawMapYaml;
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		throw new Error(`Invalid map.yaml: ${message}`);
+	}
+
+	const rawCategories =
+		parsed.categories && typeof parsed.categories === "object" ? parsed.categories : {};
+	const categories: CategoryMeta[] = Object.entries(rawCategories).map(([id, rawMeta], index) => {
+		const meta = rawMeta && typeof rawMeta === "object" ? rawMeta : {};
+		return {
+			id,
+			label: typeof meta.label === "string" && meta.label.trim() ? meta.label.trim() : id,
+			color: VALID_COLORS.has(meta.color as AccentColor) ? (meta.color as AccentColor) : "slate",
+			order: typeof meta.order === "number" ? meta.order : index + 1,
+		};
+	});
+	return {
+		rootTitle:
+			typeof parsed.title === "string" && parsed.title.trim()
+				? parsed.title.trim()
+				: "non.salon / studies",
+		rootSubtitle:
+			typeof parsed.subtitle === "string" && parsed.subtitle.trim()
+				? parsed.subtitle.trim()
+				: "Frontend Interview & CS Map",
+		categories,
+	};
 }
 
 async function fetchGitHubRepoToTempDir(
@@ -189,26 +210,31 @@ async function fetchGitHubRepoToTempDir(
 	token: string,
 ): Promise<string> {
 	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "non-salon-studies-"));
-	const tarballPath = path.join(tempDir, "repo.tar.gz");
-	const extractDir = path.join(tempDir, "extracted");
-	await fs.mkdir(extractDir, { recursive: true });
+	try {
+		const tarballPath = path.join(tempDir, "repo.tar.gz");
+		const extractDir = path.join(tempDir, "extracted");
+		await fs.mkdir(extractDir, { recursive: true });
 
-	const url = `https://api.github.com/repos/${repo}/tarball/${encodeURIComponent(branch)}`;
-	const response = await fetch(url, {
-		headers: {
-			Authorization: `Bearer ${token}`,
-			Accept: "application/vnd.github+json",
-			"User-Agent": "non-salon-viewer",
-		},
-	});
-	if (!response.ok) {
-		throw new Error(`Failed to fetch ${repo}@${branch}: HTTP ${response.status}`);
+		const url = `https://api.github.com/repos/${repo}/tarball/${encodeURIComponent(branch)}`;
+		const response = await fetch(url, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/vnd.github+json",
+				"User-Agent": "non-salon-viewer",
+			},
+		});
+		if (!response.ok) {
+			throw new Error(`Failed to fetch ${repo}@${branch}: HTTP ${response.status}`);
+		}
+
+		const bytes = Buffer.from(await response.arrayBuffer());
+		await fs.writeFile(tarballPath, bytes);
+		execFileSync("tar", ["-xzf", tarballPath, "-C", extractDir, "--strip-components=1"]);
+		return extractDir;
+	} catch (err) {
+		await fs.rm(tempDir, { recursive: true, force: true });
+		throw err;
 	}
-
-	const bytes = Buffer.from(await response.arrayBuffer());
-	await fs.writeFile(tarballPath, bytes);
-	execFileSync("tar", ["-xzf", tarballPath, "-C", extractDir, "--strip-components=1"]);
-	return extractDir;
 }
 
 async function resolveSourceDirectory(forceFixtures: boolean): Promise<{
@@ -276,6 +302,11 @@ export async function compileStudiesDirectory(
 				`Unable to derive a document id for "${normalizedRelPath}". Set a non-empty "id" in frontmatter.`,
 			);
 		}
+		if (id === ROOT_NODE_ID || id.startsWith("cat:")) {
+			throw new Error(
+				`Reserved document id "${id}" in "${normalizedRelPath}". Avoid "${ROOT_NODE_ID}" and "cat:*" prefixes.`,
+			);
+		}
 		const existingPath = seenDocIds.get(id);
 		if (existingPath) {
 			throw new Error(
@@ -289,10 +320,14 @@ export async function compileStudiesDirectory(
 			typeof fm.category === "string" && fm.category.trim() ? fm.category.trim() : defaultCategory;
 		const parent = typeof fm.parent === "string" && fm.parent.trim() ? fm.parent.trim() : null;
 		const related = Array.isArray(fm.related)
-			? fm.related.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+			? fm.related
+					.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+					.map((v) => v.trim())
 			: [];
 		const tags = Array.isArray(fm.tags)
-			? fm.tags.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+			? fm.tags
+					.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+					.map((v) => v.trim())
 			: [];
 		const type = VALID_TYPES.has(fm.type as DocumentKind) ? (fm.type as DocumentKind) : "doc";
 		const summary = typeof fm.summary === "string" ? fm.summary.trim() : "";

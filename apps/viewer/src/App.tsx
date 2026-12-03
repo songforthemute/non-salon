@@ -20,9 +20,9 @@ function readStateFromUrl(): {
 	const rawView = params.get("view");
 	const view: AppViewMode =
 		rawView === "index" || rawView === "qa" || rawView === "glossary" ? rawView : "map";
-	const nodeId = params.get("node");
-	const tab: DrawerTab = params.get("tab") === "qa" ? "qa" : "doc";
-	const termId = params.get("term");
+	const nodeId = view === "map" ? params.get("node") : null;
+	const tab: DrawerTab = view === "map" && params.get("tab") === "qa" ? "qa" : "doc";
+	const termId = view === "glossary" ? params.get("term") : null;
 	return { view, nodeId, tab, termId };
 }
 
@@ -82,6 +82,8 @@ export function App() {
 					nodeId: state.nodeId as string,
 					nonce: (prev?.nonce ?? 0) + 1,
 				}));
+			} else {
+				setFocusRequest(null);
 			}
 		};
 		window.addEventListener("popstate", onPopState);
@@ -101,6 +103,7 @@ export function App() {
 		setViewMode("glossary");
 		setSelectedDocId(null);
 		setDrawerTab("doc");
+		setFocusRequest(null);
 		setHighlightedTermRequest((prev) => ({ termId, nonce: (prev?.nonce ?? 0) + 1 }));
 		writeStateToUrl("glossary", null, "doc", termId);
 	}, []);
@@ -116,6 +119,7 @@ export function App() {
 	const handleCloseDrawer = useCallback(() => {
 		setSelectedDocId(null);
 		setDrawerTab("doc");
+		setFocusRequest(null);
 		writeStateToUrl(viewMode, null, "doc");
 	}, [viewMode]);
 
@@ -123,6 +127,7 @@ export function App() {
 		setViewMode(nextView);
 		setSelectedDocId(null);
 		setDrawerTab("doc");
+		setFocusRequest(null);
 		setHighlightedTermRequest(null);
 		writeStateToUrl(nextView, null, "doc");
 	}, []);
@@ -199,6 +204,8 @@ export function App() {
 			<GlossaryTooltipHost
 				glossary={glossary}
 				categories={bundle.categories}
+				documents={bundle.documents}
+				resetKey={`${viewMode}:${selectedDocId ?? ""}:${drawerTab}`}
 				onOpenGlossaryTerm={openGlossaryTerm}
 				onOpenDocument={openDocument}
 			/>

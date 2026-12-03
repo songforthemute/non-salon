@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CategoryMeta, GlossaryEntry } from "@/types";
+import type { CategoryMeta, GlossaryEntry, StudyDocument } from "@/types";
 
 interface GlossaryTooltipHostProps {
 	glossary: GlossaryEntry[];
 	categories: CategoryMeta[];
+	documents: StudyDocument[];
+	resetKey: string;
 	onOpenGlossaryTerm: (termId: string) => void;
 	onOpenDocument: (docId: string, tab?: "doc" | "qa") => void;
 }
@@ -21,6 +23,8 @@ type ActiveTooltip = {
 export function GlossaryTooltipHost({
 	glossary,
 	categories,
+	documents,
+	resetKey,
 	onOpenGlossaryTerm,
 	onOpenDocument,
 }: GlossaryTooltipHostProps) {
@@ -35,11 +39,13 @@ export function GlossaryTooltipHost({
 	const activeRef = useRef<ActiveTooltip | null>(null);
 	const openTimerRef = useRef<number | null>(null);
 	const closeTimerRef = useRef<number | null>(null);
+	const prevResetKeyRef = useRef(resetKey);
 
 	activeRef.current = active;
 
 	const entryById = useMemo(() => new Map(glossary.map((e) => [e.id, e])), [glossary]);
 	const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+	const docIdSet = useMemo(() => new Set(documents.map((doc) => doc.id)), [documents]);
 
 	const clearTimers = useCallback(() => {
 		if (openTimerRef.current !== null) {
@@ -56,6 +62,13 @@ export function GlossaryTooltipHost({
 		clearTimers();
 		setActive(null);
 	}, [clearTimers]);
+
+	useEffect(() => {
+		if (prevResetKeyRef.current !== resetKey) {
+			prevResetKeyRef.current = resetKey;
+			closeTooltip();
+		}
+	}, [resetKey, closeTooltip]);
 
 	const scheduleClose = useCallback(() => {
 		if (openTimerRef.current !== null) {
@@ -233,6 +246,7 @@ export function GlossaryTooltipHost({
 	if (!active || !entry) return null;
 
 	const cat = categoryById.get(entry.category);
+	const firstRelatedDocId = entry.relatedDocs.find((id) => docIdSet.has(id));
 
 	return (
 		<div
@@ -246,6 +260,16 @@ export function GlossaryTooltipHost({
 				if (event.pointerType === "touch") return;
 				const related = event.relatedTarget as Node | null;
 				if (related && active.trigger.contains(related)) return;
+				scheduleClose();
+			}}
+			onBlur={(event) => {
+				const related = event.relatedTarget as Node | null;
+				if (
+					related &&
+					(tooltipRef.current?.contains(related) || active.trigger.contains(related))
+				) {
+					return;
+				}
 				scheduleClose();
 			}}
 		>
@@ -277,14 +301,13 @@ export function GlossaryTooltipHost({
 				>
 					사전에서 보기 →
 				</button>
-				{entry.relatedDocs[0] && (
+				{firstRelatedDocId && (
 					<button
 						type="button"
 						className="inline-link-btn"
 						onClick={() => {
-							const docId = entry.relatedDocs[0];
 							closeTooltip();
-							onOpenDocument(docId, "doc");
+							onOpenDocument(firstRelatedDocId, "doc");
 						}}
 					>
 						관련 문서 →

@@ -44,8 +44,12 @@ export function TopBar({
 				setSearchOpen(true);
 			} else if (
 				event.key === "/" &&
+				!event.metaKey &&
+				!event.ctrlKey &&
+				!event.altKey &&
 				document.activeElement?.tagName !== "INPUT" &&
-				document.activeElement?.tagName !== "TEXTAREA"
+				document.activeElement?.tagName !== "TEXTAREA" &&
+				!(document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable)
 			) {
 				event.preventDefault();
 				searchInputRef.current?.focus();
@@ -172,7 +176,10 @@ export function TopBar({
 								setSearchOpen(true);
 							}}
 							onKeyDown={(event) => {
+								if (event.nativeEvent.isComposing) return;
 								if (event.key === "Escape") {
+									event.preventDefault();
+									event.stopPropagation();
 									setSearchOpen(false);
 									searchInputRef.current?.blur();
 								} else if (event.key === "Enter" && results[0]) {

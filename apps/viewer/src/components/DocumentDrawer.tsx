@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FollowUpList } from "@/components/FollowUpList";
 import type { CategoryMeta, StudyDocument } from "@/types";
 
@@ -24,10 +24,11 @@ export function DocumentDrawer({
 	onClose,
 }: DocumentDrawerProps) {
 	const [openQuestionIds, setOpenQuestionIds] = useState<Set<string>>(() => new Set());
+	const bodyRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") onClose();
+			if (event.key === "Escape" && !event.defaultPrevented) onClose();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
@@ -152,13 +153,25 @@ export function DocumentDrawer({
 								<ul>
 									{doc.toc.map((heading) => (
 										<li key={heading.id} className={heading.level === 3 ? "toc-sub" : ""}>
-											<a href={`#${heading.id}`}>{heading.text}</a>
+											<a
+												href={`#${heading.id}`}
+												onClick={(event) => {
+													event.preventDefault();
+													const target = bodyRef.current?.querySelector(
+														`[id="${CSS.escape(heading.id)}"]`,
+													);
+													target?.scrollIntoView({ behavior: "smooth", block: "start" });
+												}}
+											>
+												{heading.text}
+											</a>
 										</li>
 									))}
 								</ul>
 							</nav>
 						)}
 						<div
+							ref={bodyRef}
 							className="markdown-body"
 							// Markdown HTML is compiled at build time from the user's own study repo.
 							// biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time markdown

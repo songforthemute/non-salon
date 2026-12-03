@@ -113,4 +113,23 @@ describe("compileStudiesDirectory", () => {
 			await fs.rm(tempDir, { recursive: true, force: true });
 		}
 	});
+
+	it("rejects malformed map.yaml and reserved document ids", async () => {
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "viewer-invalid-map-"));
+		try {
+			await fs.writeFile(path.join(tempDir, "map.yaml"), "categories:\n  react: [unclosed\n");
+			await expect(compileStudiesDirectory(tempDir, "local")).rejects.toThrow(/Invalid map\.yaml/);
+
+			await fs.rm(path.join(tempDir, "map.yaml"));
+			await fs.writeFile(
+				path.join(tempDir, "bad.md"),
+				'---\nid: "cat:react"\ntitle: Bad\n---\n\nBody.\n',
+			);
+			await expect(compileStudiesDirectory(tempDir, "local")).rejects.toThrow(
+				/Reserved document id "cat:react"/,
+			);
+		} finally {
+			await fs.rm(tempDir, { recursive: true, force: true });
+		}
+	});
 });
