@@ -31,6 +31,7 @@ describe("compileStudiesDirectory", () => {
 		expect(fiberDoc?.questions[0].followUps[0]).toMatchObject({
 			question: expect.stringContaining("key"),
 			hint: expect.any(String),
+			hintHtml: expect.stringContaining("<p>"),
 			answerHtml: expect.stringContaining("<strong>"),
 		});
 

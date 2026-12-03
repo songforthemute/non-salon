@@ -354,10 +354,10 @@ export async function compileStudiesDirectory(
 							if (rawFollowUp && typeof rawFollowUp === "object") {
 								const question = typeof rawFollowUp.q === "string" ? rawFollowUp.q.trim() : "";
 								if (!question) return [];
-								const hint =
-									typeof rawFollowUp.hint === "string" && rawFollowUp.hint.trim()
-										? rawFollowUp.hint.trim()
-										: undefined;
+								const hintMd = typeof rawFollowUp.hint === "string" ? rawFollowUp.hint.trim() : "";
+								const rawHintHtml = hintMd ? renderMarkdown(hintMd) : "";
+								const hint = rawHintHtml ? stripHtml(rawHintHtml) : undefined;
+								const hintHtml = rawHintHtml ? annotateGlossary(rawHintHtml) : undefined;
 								const followAnswerMd =
 									typeof rawFollowUp.a === "string" ? rawFollowUp.a.trim() : "";
 								const rawFollowAnswerHtml = followAnswerMd ? renderMarkdown(followAnswerMd) : "";
@@ -376,6 +376,7 @@ export async function compileStudiesDirectory(
 										id: `${id}-q-${index + 1}-f-${fIndex + 1}`,
 										question,
 										...(hint ? { hint } : {}),
+										...(hintHtml ? { hintHtml } : {}),
 										...(followAnswerHtml ? { answerHtml: followAnswerHtml } : {}),
 										...(followAnswerText ? { answerText: followAnswerText } : {}),
 										...(relatedDocId ? { relatedDocId } : {}),

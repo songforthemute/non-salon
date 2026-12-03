@@ -12,6 +12,7 @@ export type FollowUpItem = {
 	id: string;
 	question: string;
 	hint?: string;
+	hintHtml?: string;
 	answerHtml?: string;
 	answerText?: string;
 	relatedDocId?: string;
