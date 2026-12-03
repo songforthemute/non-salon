@@ -53,7 +53,10 @@ export function App() {
 	const [viewMode, setViewMode] = useState<AppViewMode>(initial.view);
 	const [selectedDocId, setSelectedDocId] = useState<string | null>(initial.nodeId);
 	const [drawerTab, setDrawerTab] = useState<DrawerTab>(initial.tab);
-	const [highlightedTermId, setHighlightedTermId] = useState<string | null>(initial.termId);
+	const [highlightedTermRequest, setHighlightedTermRequest] = useState<{
+		termId: string;
+		nonce: number;
+	} | null>(initial.termId ? { termId: initial.termId, nonce: 1 } : null);
 	const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(
 		initial.nodeId ? { nodeId: initial.nodeId, nonce: 1 } : null,
 	);
@@ -71,7 +74,9 @@ export function App() {
 			setViewMode(state.view);
 			setSelectedDocId(state.nodeId);
 			setDrawerTab(state.tab);
-			setHighlightedTermId(state.termId);
+			setHighlightedTermRequest((prev) =>
+				state.termId ? { termId: state.termId, nonce: (prev?.nonce ?? 0) + 1 } : null,
+			);
 			if (state.nodeId) {
 				setFocusRequest((prev) => ({
 					nodeId: state.nodeId as string,
@@ -87,7 +92,7 @@ export function App() {
 		setViewMode("map");
 		setSelectedDocId(docId);
 		setDrawerTab(tab);
-		setHighlightedTermId(null);
+		setHighlightedTermRequest(null);
 		setFocusRequest((prev) => ({ nodeId: docId, nonce: (prev?.nonce ?? 0) + 1 }));
 		writeStateToUrl("map", docId, tab);
 	}, []);
@@ -95,7 +100,8 @@ export function App() {
 	const openGlossaryTerm = useCallback((termId: string) => {
 		setViewMode("glossary");
 		setSelectedDocId(null);
-		setHighlightedTermId(termId);
+		setDrawerTab("doc");
+		setHighlightedTermRequest((prev) => ({ termId, nonce: (prev?.nonce ?? 0) + 1 }));
 		writeStateToUrl("glossary", null, "doc", termId);
 	}, []);
 
@@ -117,7 +123,7 @@ export function App() {
 		setViewMode(nextView);
 		setSelectedDocId(null);
 		setDrawerTab("doc");
-		setHighlightedTermId(null);
+		setHighlightedTermRequest(null);
 		writeStateToUrl(nextView, null, "doc");
 	}, []);
 
@@ -177,7 +183,7 @@ export function App() {
 						entries={glossary}
 						categories={bundle.categories}
 						documents={bundle.documents}
-						highlightedTermId={highlightedTermId}
+						highlightedTermRequest={highlightedTermRequest}
 						onOpenDocument={openDocument}
 					/>
 				) : (

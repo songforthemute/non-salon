@@ -5,7 +5,7 @@ interface GlossaryViewProps {
 	entries: GlossaryEntry[];
 	categories: CategoryMeta[];
 	documents: StudyDocument[];
-	highlightedTermId: string | null;
+	highlightedTermRequest: { termId: string; nonce: number } | null;
 	onOpenDocument: (docId: string, tab?: "doc" | "qa") => void;
 }
 
@@ -58,29 +58,30 @@ export function GlossaryView({
 	entries,
 	categories,
 	documents,
-	highlightedTermId,
+	highlightedTermRequest,
 	onOpenDocument,
 }: GlossaryViewProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("all");
 	const [filterQuery, setFilterQuery] = useState("");
 	const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
 	const [shuffleSeed, setShuffleSeed] = useState(0);
+	const highlightedTermId = highlightedTermRequest?.termId ?? null;
 
 	const categoryById = useMemo(() => new Map(categories.map((cat) => [cat.id, cat])), [categories]);
 	const docById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
 
 	// When jumping to a specific term (from Cmd+K or an inline tooltip), clear active filters and scroll to it.
 	useEffect(() => {
-		if (!highlightedTermId) return;
+		if (!highlightedTermRequest) return;
 		setSelectedCategory("all");
 		setFilterQuery("");
 		setShuffleSeed(0);
 		const frame = window.requestAnimationFrame(() => {
-			const el = document.getElementById(`glossary-term-${highlightedTermId}`);
+			const el = document.getElementById(`glossary-term-${highlightedTermRequest.termId}`);
 			el?.scrollIntoView({ behavior: "smooth", block: "center" });
 		});
 		return () => window.cancelAnimationFrame(frame);
-	}, [highlightedTermId]);
+	}, [highlightedTermRequest]);
 
 	const filteredEntries = useMemo(() => {
 		const q = filterQuery.trim().toLowerCase();
