@@ -252,6 +252,7 @@ export async function compileStudiesDirectory(
 	]);
 	const annotateGlossary = createGlossaryAnnotator(glossary);
 	const documents: StudyDocument[] = [];
+	const seenDocIds = new Map<string, string>();
 
 	for (const relPath of files) {
 		const raw = await fs.readFile(path.join(sourceDir, relPath), "utf-8");
@@ -265,10 +266,23 @@ export async function compileStudiesDirectory(
 		const fm = parsed.data as Record<string, unknown>;
 
 		const segments = relPath.split(path.sep);
+		const normalizedRelPath = segments.join("/");
 		const defaultCategory = segments.length > 1 ? segments[0] : "general";
 		const fileBase = path.basename(relPath, ".md");
 
 		const id = typeof fm.id === "string" && fm.id.trim() ? fm.id.trim() : slugify(fileBase);
+		if (!id) {
+			throw new Error(
+				`Unable to derive a document id for "${normalizedRelPath}". Set a non-empty "id" in frontmatter.`,
+			);
+		}
+		const existingPath = seenDocIds.get(id);
+		if (existingPath) {
+			throw new Error(
+				`Duplicate document id "${id}" in "${existingPath}" and "${normalizedRelPath}". Set a unique "id" in frontmatter or rename one of the files.`,
+			);
+		}
+		seenDocIds.set(id, normalizedRelPath);
 		const title = typeof fm.title === "string" && fm.title.trim() ? fm.title.trim() : fileBase;
 		const keyword = typeof fm.keyword === "string" && fm.keyword.trim() ? fm.keyword.trim() : title;
 		const category =

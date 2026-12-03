@@ -91,4 +91,26 @@ describe("compileStudiesDirectory", () => {
 			await fs.rm(tempDir, { recursive: true, force: true });
 		}
 	});
+
+	it("rejects duplicate document ids with conflicting source paths", async () => {
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "viewer-dup-id-"));
+		try {
+			await fs.mkdir(path.join(tempDir, "react"), { recursive: true });
+			await fs.mkdir(path.join(tempDir, "browser"), { recursive: true });
+			await fs.writeFile(
+				path.join(tempDir, "react/overview.md"),
+				"---\ntitle: React Overview\n---\n\nReact notes.\n",
+			);
+			await fs.writeFile(
+				path.join(tempDir, "browser/overview.md"),
+				"---\ntitle: Browser Overview\n---\n\nBrowser notes.\n",
+			);
+
+			await expect(compileStudiesDirectory(tempDir, "local")).rejects.toThrow(
+				/Duplicate document id "overview" in "browser\/overview\.md" and "react\/overview\.md"/,
+			);
+		} finally {
+			await fs.rm(tempDir, { recursive: true, force: true });
+		}
+	});
 });

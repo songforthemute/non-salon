@@ -109,18 +109,16 @@ export function App() {
 
 	const handleCloseDrawer = useCallback(() => {
 		setSelectedDocId(null);
+		setDrawerTab("doc");
 		writeStateToUrl(viewMode, null, "doc");
 	}, [viewMode]);
 
 	const handleChangeView = useCallback((nextView: AppViewMode) => {
 		setViewMode(nextView);
+		setSelectedDocId(null);
+		setDrawerTab("doc");
 		setHighlightedTermId(null);
-		if (nextView !== "map") {
-			setSelectedDocId(null);
-			writeStateToUrl(nextView, null, "doc");
-		} else {
-			writeStateToUrl("map", null, "doc");
-		}
+		writeStateToUrl(nextView, null, "doc");
 	}, []);
 
 	const handleChangeTab = useCallback(

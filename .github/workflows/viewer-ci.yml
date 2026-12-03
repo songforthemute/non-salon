@@ -6,9 +6,6 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "apps/viewer/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
       - "biome.json"
       - ".github/workflows/viewer-ci.yml"
 
