@@ -75,4 +75,26 @@ describe("createGlossaryAnnotator", () => {
 			'인라인 <code><button type="button" class="glossary-ref" data-glossary-id="sop" aria-expanded="false">SOP</button></code>와 본문 <button type="button" class="glossary-ref" data-glossary-id="closure" aria-expanded="false">클로저</button>는 표시.',
 		);
 	});
+
+	it("does not match Hangul terms inside the middle of another Hangul word while allowing trailing particles", () => {
+		const annotate = createGlossaryAnnotator([
+			...SAMPLE_GLOSSARY,
+			{
+				id: "jitter",
+				term: "Jitter",
+				aliases: ["지터"],
+				category: "network",
+				definitionHtml: "<p>지터 설명</p>",
+				definitionText: "지터 설명",
+				relatedDocs: ["auth-http-fundamentals"],
+			},
+		]);
+		const html = "<p>컴포지터 레이어에서 백오프에 지터를 섞어 재시도를 분산합니다.</p>";
+		const result = annotate(html);
+
+		expect(result).toContain("컴포지터 레이어에서");
+		expect(result).toContain(
+			'백오프에 <button type="button" class="glossary-ref" data-glossary-id="jitter" aria-expanded="false">지터</button>를 섞어',
+		);
+	});
 });

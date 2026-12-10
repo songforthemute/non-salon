@@ -18,6 +18,7 @@ const SKIP_TAGS = new Set([
 ]);
 
 const ASCII_WORD_CHAR = /[A-Za-z0-9_]/;
+const HANGUL_CHAR = /[가-힣]/;
 
 function escapeRegex(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -36,6 +37,7 @@ type MatchCandidate = {
 	patternText: string;
 	startsAscii: boolean;
 	endsAscii: boolean;
+	startsHangul: boolean;
 };
 
 export type GlossaryAnnotator = (html: string) => string;
@@ -57,6 +59,7 @@ export function createGlossaryAnnotator(entries: GlossaryEntry[]): GlossaryAnnot
 				patternText: label,
 				startsAscii: ASCII_WORD_CHAR.test(label[0]),
 				endsAscii: ASCII_WORD_CHAR.test(label[label.length - 1]),
+				startsHangul: HANGUL_CHAR.test(label[0]),
 			});
 		}
 	}
@@ -121,6 +124,9 @@ export function createGlossaryAnnotator(entries: GlossaryEntry[]): GlossaryAnnot
 						return fullMatch;
 					}
 					if (candidate.endsAscii && nextChar && ASCII_WORD_CHAR.test(nextChar)) {
+						return fullMatch;
+					}
+					if (candidate.startsHangul && prevChar && HANGUL_CHAR.test(prevChar)) {
 						return fullMatch;
 					}
 
